@@ -1,6 +1,6 @@
 import { db, uid } from '../db/db';
 import { authorKey, blankBook, findOrCreateAuthors, setSetting } from '../db/repo';
-import type { Book, Copy, Note, ReadOutcome, ReadThrough } from '../lib/types';
+import type { Book, Copy, ReadOutcome, ReadThrough } from '../lib/types';
 import type { ImportRecord } from './types';
 import { isoToDate } from '../lib/dates';
 
@@ -175,6 +175,8 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
           genres: [...new Set(r.genres)],
           contentWarnings: [...new Set(r.contentWarnings)],
           externalIds: { ...r.externalIds },
+          spice: r.spice,
+          myNotes: r.privateNotes,
           createdAt: Number.isFinite(created) ? created : Date.now(),
         };
         await db.books.add(book);
@@ -190,6 +192,9 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
         patch.contentWarnings = [...new Set([...existing.contentWarnings, ...r.contentWarnings])];
         patch.authorIds = existing.authorIds.length ? existing.authorIds : authorIds;
         patch.externalIds = { ...r.externalIds, ...existing.externalIds };
+        if (r.spice != null && (existing.spice == null || opts.preferImported)) patch.spice = r.spice;
+        if (r.privateNotes && !(existing.myNotes ?? '').includes(r.privateNotes))
+          patch.myNotes = existing.myNotes ? `${existing.myNotes}\n\n${r.privateNotes}` : r.privateNotes;
         await db.books.update(existing.id, patch);
         book = { ...existing, ...patch };
       }
@@ -208,7 +213,6 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
           finishedAt: outcome === 'reading' || outcome === 'paused' ? undefined : read.end,
           outcome: i === sortedMissing.length - 1 ? outcome : 'finished',
           rating: isLatest ? r.rating : undefined,
-          spice: isLatest ? r.spice : undefined,
           review: isLatest ? r.review : undefined,
           createdAt: Date.now() + i,
         };
@@ -220,7 +224,6 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
         const patch: Partial<ReadThrough> = {};
         if (r.rating != null && (latest.rating == null || opts.preferImported)) patch.rating = r.rating;
         if (r.review && !latest.review) patch.review = r.review;
-        if (r.spice != null && latest.spice == null) patch.spice = r.spice;
         if (Object.keys(patch).length) {
           undo.rtPreimages.push({ ...latest });
           await db.readThroughs.update(latest.id, patch);
@@ -236,15 +239,6 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
         undo.created.copies.push(copy.id);
       }
 
-      // Private notes become a note on the book (once).
-      if (r.privateNotes) {
-        const notes = await db.notes.where('bookId').equals(book.id).toArray();
-        if (!notes.some((n) => n.text === r.privateNotes)) {
-          const note: Note = { id: uid(), bookId: book.id, kind: 'note', text: r.privateNotes, createdAt: Date.now() };
-          await db.notes.add(note);
-          undo.created.notes.push(note.id);
-        }
-      }
     }
   });
 

@@ -54,7 +54,8 @@ export interface Book {
   coverUrl?: string;
   customCover?: Blob;
   shelf: Shelf;
-  shelfNote?: string; // her notes, especially for `undecided`
+  spice?: number; // 0-5, a property of the book (single source)
+  myNotes?: string; // her free-form notes on the book (also used for `undecided`)
   upNextOrder?: number;
   favorite?: boolean;
   externalIds: Record<string, string>;
@@ -127,7 +128,6 @@ export interface ReadThrough {
   finishedAt?: string;
   outcome: ReadOutcome;
   rating?: number; // 0.25 steps, 0-5
-  spice?: number; // 0-5
   review?: string;
   createdAt: number;
 }
@@ -176,6 +176,7 @@ export interface Note {
   id: ID;
   bookId: ID;
   kind: 'note' | 'quote' | 'annotation';
+  chapter?: string; // e.g. "12", "Prologue", "Part 2 · Ch 3"
   page?: string;
   text: string;
   createdAt: number;

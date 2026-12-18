@@ -76,6 +76,28 @@ test('full mission: seed events, add, read, pre-order, events, import, export, o
   await page.getByRole('dialog').getByLabel('Price').fill('32.50');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(/Indie bookstore/)).toBeVisible();
+
+  // Book-level spice + my notes
+  await page.getByRole('button', { name: 'Spice 4 of 5' }).click();
+  await expect(page.getByText('4/5')).toBeVisible();
+  await page.getByLabel('My notes').fill('Jas says the ending is perfect');
+  await page.getByLabel('My notes').blur();
+
+  // Chapter notes, grouped by chapter; group "+ Note" keeps the chapter
+  await page.getByRole('button', { name: 'Add to Chapter notes' }).click();
+  let note = page.getByRole('dialog');
+  await note.getByLabel('Chapter', { exact: true }).fill('Ch 3');
+  await note.getByLabel('Text', { exact: true }).fill('Daphne and Miles at the lake');
+  await note.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: /Chapter 3 · 1/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Add note to Chapter 3' }).click();
+  note = page.getByRole('dialog');
+  await expect(note.getByLabel('Chapter', { exact: true })).toHaveValue('3');
+  await note.getByLabel('Text', { exact: true }).fill('Best banter in the book');
+  await note.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: /Chapter 3 · 2/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('My notes')).toHaveValue('Jas says the ending is perfect');
   await page.screenshot({ path: join(SHOTS, 'book-detail-light.png'), fullPage: true });
 
   // Events: create, add lineup author that's already in the library, bring a book
@@ -94,7 +116,26 @@ test('full mission: seed events, add, read, pre-order, events, import, export, o
   await page.getByRole('dialog').getByRole('button', { name: /Funny Story/ }).click();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText(/Buy|Bring/).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Pre-orders from this lineup' }).getByRole('link', { name: /Funny Story/ })).toBeVisible();
   await page.screenshot({ path: join(SHOTS, 'event-detail-light.png'), fullPage: true });
+
+  // Same author on a second (seeded) lineup creates an overlap
+  await page.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
+  await page.getByRole('button', { name: /Date TBD/ }).click();
+  await page.getByText('Black Romance Book Fest').click();
+  await page.getByRole('button', { name: 'Add author to lineup' }).click();
+  await page.getByRole('dialog').getByLabel('Author name').fill('Emily');
+  await page.getByRole('dialog').getByRole('button', { name: 'Emily Henry' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText(/Also at/)).toBeVisible();
+
+  // Lineups & overlaps
+  await page.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
+  await page.getByRole('link', { name: /Lineups & overlaps/ }).click();
+  await page.getByRole('button', { name: /Overlaps 1/ }).click();
+  await expect(page.getByRole('region', { name: 'Authors' }).getByRole('link', { name: /Emily Henry/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Pre-orders for these events' }).getByRole('link', { name: /Funny Story/ })).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'lineups-light.png'), fullPage: true });
 
   // Import Goodreads CSV
   await page.goto('/#/io');

@@ -35,10 +35,10 @@ export default function Library() {
     const copiesBy = new Map<string, typeof copies>();
     copies.forEach((c) => copiesBy.set(c.bookId, [...(copiesBy.get(c.bookId) ?? []), c]));
     const pre = new Set(preorders.filter((p) => p.status !== 'cancelled' && p.status !== 'delivered').map((p) => p.bookId));
-    const rating = new Map<string, { rating?: number; spice?: number }>();
+    const rating = new Map<string, { rating?: number }>();
     [...rts].sort((a, b) => a.createdAt - b.createdAt).forEach((r) => {
       const prev = rating.get(r.bookId) ?? {};
-      rating.set(r.bookId, { rating: r.rating ?? prev.rating, spice: r.spice ?? prev.spice });
+      rating.set(r.bookId, { rating: r.rating ?? prev.rating });
     });
     return { copiesBy, pre, rating };
   }, [copies, preorders, rts]);
@@ -58,9 +58,9 @@ export default function Library() {
       if (format !== 'all' && !cs.some((c) => c.format === format)) return false;
       if (source !== 'all' && !cs.some((c) => c.source === source)) return false;
       if (tag !== 'all' && !b.tags.includes(tag) && !b.genres.includes(tag)) return false;
-      if (minSpice && (idx.rating.get(b.id)?.spice ?? 0) < minSpice) return false;
+      if (minSpice && (b.spice ?? 0) < minSpice) return false;
       if (needle) {
-        const hay = `${b.title} ${b.subtitle ?? ''} ${b.series ?? ''} ${authorNames(b, authors)} ${b.isbn13 ?? ''} ${b.tropes.join(' ')} ${b.tags.join(' ')}`.toLowerCase();
+        const hay = `${b.title} ${b.subtitle ?? ''} ${b.myNotes ?? ''} ${b.series ?? ''} ${authorNames(b, authors)} ${b.isbn13 ?? ''} ${b.tropes.join(' ')} ${b.tags.join(' ')}`.toLowerCase();
         if (!hay.includes(needle)) return false;
       }
       return true;
@@ -153,7 +153,7 @@ export default function Library() {
                   <div className="flex items-center gap-2 text-xs text-muted">
                     <span className="chip px-2 py-0.5">{shelfLabel(b.shelf)}</span>
                     {r?.rating != null && <Stars value={r.rating} size={12} />}
-                    {r?.spice ? <Spice value={r.spice} size={11} /> : null}
+                    {b.spice ? <Spice value={b.spice} size={11} /> : null}
                   </div>
                 }
               />

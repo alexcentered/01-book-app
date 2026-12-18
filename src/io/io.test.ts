@@ -113,7 +113,7 @@ describe('merge engine', () => {
     expect(rts.find((r) => r.finishedAt === '2023-06-12')).toBeTruthy();
     expect(rts.filter((r) => r.rating === 5)).toHaveLength(1);
     expect(await db.copies.where('bookId').equals(fw.id).count()).toBe(1);
-    expect(await db.notes.where('bookId').equals(fw.id).count()).toBe(1);
+    expect((await db.books.get(fw.id))!.myNotes).toBe('signed copy from launch');
 
     const again = await planImport(recs);
     expect(summarize(again)).toMatchObject({ created: 0, updated: 0, same: 4 });

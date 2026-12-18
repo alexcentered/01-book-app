@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import { db, TABLES, type TableName } from '../db/db';
+import { db, migrateLegacy, TABLES, type TableName } from '../db/db';
 import type { Author, Book, Copy, ReadThrough } from '../lib/types';
 import { formatLabel } from '../lib/labels';
 
@@ -53,9 +53,13 @@ export function isBackup(json: unknown): json is Backup {
 /** Replace everything with the backup's contents (a restore). */
 export async function restoreBackup(backup: Backup) {
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
+    const legacy = migrateLegacy(
+      (backup.data.books ?? []) as { id: string }[],
+      (backup.data.readThroughs ?? []) as { id: string }[],
+    );
     for (const t of TABLES) {
       await db.table(t).clear();
-      let rows = (backup.data[t] ?? []) as Record<string, unknown>[];
+      let rows = (t === 'books' ? legacy.books : t === 'readThroughs' ? legacy.rts : backup.data[t] ?? []) as Record<string, unknown>[];
       if (t === 'books') rows = rows.map((b) => (typeof b.customCover === 'string' ? { ...b, customCover: dataURLToBlob(b.customCover) } : b));
       await db.table(t).bulkAdd(rows);
     }
@@ -140,7 +144,7 @@ export async function toGoodreadsCSV(): Promise<{ csv: string; skipped: number }
       'Exclusive Shelf': exclusive,
       'My Review': rated?.review ?? '',
       Spoiler: '',
-      'Private Notes': b.shelfNote ?? '',
+      'Private Notes': b.myNotes ?? '',
       'Read Count': finished.length || (b.shelf === 'read' ? 1 : 0),
       'Owned Copies': copies.filter((c) => c.ownership === 'owned').length,
     }];

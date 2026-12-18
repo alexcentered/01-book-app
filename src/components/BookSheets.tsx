@@ -7,7 +7,8 @@ import type { Book, Copy, Note, Preorder, ReadThrough } from '../lib/types';
 import { FORMATS, MOOD_SUGGESTIONS, OUTCOMES, OWNERSHIP, PREORDER_STATUS, SOURCES, TROPE_SUGGESTIONS } from '../lib/labels';
 import { coverCandidates, resizeImage } from '../lib/metadata';
 import { parseIsbn } from '../lib/isbn';
-import { Field, Segmented, Sheet, Spice, Stars, TagInput, Toggle, confirmDelete } from './ui';
+import { chapterLabel, compareChapters, nextChapter, normalizeChapter } from '../lib/chapters';
+import { Field, Segmented, Sheet, Stars, TagInput, Toggle, confirmDelete } from './ui';
 
 const num = (v: string) => (v === '' ? undefined : Number(v));
 
@@ -240,8 +241,6 @@ export function ReadThroughSheet({ bookId, rt, open, onClose }: { bookId: string
       </div>
       <p className="label">Rating</p>
       <Stars value={r.rating} onChange={(rating) => set({ rating })} />
-      <p className="label mt-3">Spice</p>
-      <Spice value={r.spice} onChange={(spice) => set({ spice })} />
       <div className="mt-3">
         <Field label="Review"><textarea className="input min-h-[120px]" value={r.review ?? ''} onChange={(e) => set({ review: e.target.value || undefined })} placeholder="What did you think?" /></Field>
       </div>
@@ -249,27 +248,49 @@ export function ReadThroughSheet({ bookId, rt, open, onClose }: { bookId: string
   );
 }
 
-export function NoteSheet({ bookId, note, open, onClose }: { bookId: string; note?: Note; open: boolean; onClose: () => void }) {
+export function NoteSheet({ bookId, note, chapter, open, onClose }: { bookId: string; note?: Note; chapter?: string; open: boolean; onClose: () => void }) {
   const [n, setN] = useState<Note | null>(null);
+  const existing = useLiveQuery(() => db.notes.where('bookId').equals(bookId).toArray(), [bookId]) ?? [];
+  const known = [...new Set(existing.map((x) => normalizeChapter(x.chapter)).filter((c): c is string => !!c))].sort(compareChapters);
+  const next = nextChapter(known);
   useEffect(() => {
-    if (open) setN(note ? { ...note } : { id: uid(), bookId, kind: 'quote', text: '', createdAt: Date.now() });
-  }, [open, note, bookId]);
+    if (open) setN(note ? { ...note } : { id: uid(), bookId, kind: 'note', chapter, text: '', createdAt: Date.now() });
+  }, [open, note, bookId, chapter]);
   if (!n) return null;
+  const save = async () => {
+    await db.notes.put({ ...n, chapter: normalizeChapter(n.chapter) });
+    onClose();
+  };
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={note ? 'Edit' : 'Add a quote or note'}
+      title={note ? 'Edit note' : 'Add a note or quote'}
       footer={
         <div className="flex gap-2">
           {note && <button className="btn-danger" aria-label="Delete note" onClick={async () => { if (confirmDelete('this note')) { await db.notes.delete(n.id); onClose(); } }}><Trash2 size={16} /></button>}
-          <button className="btn-primary flex-1" disabled={!n.text.trim()} onClick={async () => { await db.notes.put(n); onClose(); }}>Save</button>
+          <button className="btn-primary flex-1" disabled={!n.text.trim()} onClick={save}>Save</button>
         </div>
       }
     >
-      <Segmented options={[{ id: 'quote', label: 'Quote' }, { id: 'note', label: 'Note' }, { id: 'annotation', label: 'Annotation' }]} value={n.kind} onChange={(kind) => setN({ ...n, kind: kind as Note['kind'] })} />
+      <Segmented options={[{ id: 'note', label: 'Note' }, { id: 'quote', label: 'Quote' }, { id: 'annotation', label: 'Annotation' }]} value={n.kind} onChange={(kind) => setN({ ...n, kind: kind as Note['kind'] })} />
       <div className="mt-3">
-        <Field label="Page / chapter / timestamp"><input className="input" value={n.page ?? ''} onChange={(e) => setN({ ...n, page: e.target.value || undefined })} /></Field>
+        <Field label="Chapter" hint="Number or name: 12, Prologue, Part 2 · 3. Leave empty for a general note.">
+          <input className="input" list="chapter-options" inputMode="text" value={n.chapter ?? ''} onChange={(e) => setN({ ...n, chapter: e.target.value || undefined })} placeholder={next ? `e.g. ${next}` : 'e.g. 1'} />
+        </Field>
+        <datalist id="chapter-options">
+          {[...known, ...(next ? [next] : [])].map((c) => <option key={c} value={c} />)}
+        </datalist>
+        {(known.length > 0 || next) && (
+          <div className="-mt-1 mb-3 flex flex-wrap gap-1.5">
+            {[...known.slice(-4), ...(next ? [next] : [])].map((c) => (
+              <button key={c} type="button" className={normalizeChapter(n.chapter) === c ? 'chip-on' : 'chip'} onClick={() => setN({ ...n, chapter: c })}>
+                {c === next && !known.includes(c) ? `+ ${chapterLabel(c)}` : chapterLabel(c)}
+              </button>
+            ))}
+          </div>
+        )}
+        <Field label="Page / timestamp"><input className="input" value={n.page ?? ''} onChange={(e) => setN({ ...n, page: e.target.value || undefined })} /></Field>
         <Field label="Text"><textarea className="input min-h-[140px] font-serif" value={n.text} onChange={(e) => setN({ ...n, text: e.target.value })} autoFocus /></Field>
       </div>
     </Sheet>

@@ -13,6 +13,7 @@ import { countdown, daysUntil, fmtMinutes, prettyDate, prettyRange, todayISO } f
 import { Cover, Empty, ModeBars, PageHeader, ProgressBar, Spice, Stars, confirmDelete } from '../components/ui';
 import { BookEditSheet, CopySheet, CoverSheet, NoteSheet, PreorderSheet, ReadThroughSheet } from '../components/BookSheets';
 import { SessionEditSheet, StartSessionSheet } from '../components/SessionSheets';
+import { chapterLabel, groupByChapter, lastChapter } from '../lib/chapters';
 
 type SheetState =
   | { kind: 'edit' }
@@ -20,7 +21,7 @@ type SheetState =
   | { kind: 'copy'; copy?: Copy }
   | { kind: 'preorder'; preorder?: Preorder }
   | { kind: 'read'; rt?: ReadThrough }
-  | { kind: 'note'; note?: Note }
+  | { kind: 'note'; note?: Note; chapter?: string }
   | { kind: 'session'; session?: Session }
   | { kind: 'start' }
   | null;
@@ -107,10 +108,10 @@ export default function BookDetail() {
             {[book.pages && `${book.pages} pages`, book.audioMinutes && fmtMinutes(book.audioMinutes) + ' audio', book.pubDate && (upcoming ? `Releases ${prettyDate(book.pubDate)}` : prettyDate(book.pubDate))].filter(Boolean).join(' · ')}
           </p>
           {upcoming && <span className="chip-on mt-2">Out {countdown(book.pubDate)}</span>}
-          {latestRt?.rating != null && (
+          {(latestRt?.rating != null || book.spice) && (
             <div className="mt-2 flex items-center gap-2">
-              <Stars value={latestRt.rating} size={16} />
-              {latestRt.spice ? <Spice value={latestRt.spice} size={14} /> : null}
+              {latestRt?.rating != null && <Stars value={latestRt.rating} size={16} />}
+              {book.spice ? <Spice value={book.spice} size={14} /> : null}
             </div>
           )}
           <button onClick={() => updateBook(book.id, { favorite: !book.favorite })} className={`mt-2 inline-flex items-center gap-1 text-xs font-semibold ${book.favorite ? 'text-ember' : 'text-muted'}`}>
@@ -127,18 +128,25 @@ export default function BookDetail() {
           </button>
         ))}
       </div>
-      {(book.shelf === 'undecided' || book.shelfNote) && (
-        <div className="mx-4 mt-3">
-          <label className="label">{book.shelf === 'undecided' ? 'Why undecided? Notes to future you' : 'Shelf notes'}</label>
-          <textarea
-            className="input min-h-[70px]"
-            value={noteDraft ?? book.shelfNote ?? ''}
-            onChange={(e) => setNoteDraft(e.target.value)}
-            onBlur={() => { if (noteDraft != null) updateBook(book.id, { shelfNote: noteDraft || undefined }); setNoteDraft(null); }}
-            placeholder="Heard mixed reviews on the ending, wait for the paperback, ask Jas…"
-          />
+      {/* My take: spice + free-form notes, on every book */}
+      <section className="card mx-4 mt-3 p-4" aria-label="My take">
+        <div className="flex items-center justify-between">
+          <h2 className="section-title">Spice</h2>
+          <div className="flex items-center gap-2">
+            <Spice value={book.spice} onChange={(spice) => updateBook(book.id, { spice })} size={22} />
+            <span className="w-8 text-right text-xs font-semibold text-muted">{book.spice ? `${book.spice}/5` : 'none'}</span>
+          </div>
         </div>
-      )}
+        <label htmlFor="my-notes" className="label mt-3">{book.shelf === 'undecided' ? 'My notes · why undecided?' : 'My notes'}</label>
+        <textarea
+          id="my-notes"
+          className="input min-h-[80px]"
+          value={noteDraft ?? book.myNotes ?? ''}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          onBlur={() => { if (noteDraft != null) updateBook(book.id, { myNotes: noteDraft.trim() ? noteDraft : undefined }); setNoteDraft(null); }}
+          placeholder={book.shelf === 'undecided' ? 'Heard mixed reviews on the ending, wait for the paperback, ask Jas…' : 'Anything about this book: who recommended it, which edition to get, how you felt…'}
+        />
+      </section>
 
       {/* Reading actions */}
       <div className="mt-4 flex gap-2 px-4">
@@ -227,10 +235,9 @@ export default function BookDetail() {
                 <span className="font-semibold">{arr.length > 1 ? `Read #${arr.length - i} · ` : ''}{OUTCOMES.find((o) => o.id === r.outcome)?.label}</span>
                 <span className="text-xs text-muted">{prettyRange(r.startedAt, r.finishedAt) || prettyDate(r.finishedAt)}</span>
               </div>
-              {(r.rating != null || r.spice) && (
+              {r.rating != null && (
                 <div className="mt-1 flex items-center gap-2">
-                  {r.rating != null && <Stars value={r.rating} size={14} />}
-                  {r.spice ? <Spice value={r.spice} size={12} /> : null}
+                  <Stars value={r.rating} size={14} />
                 </div>
               )}
               {r.review && <p className="mt-1 line-clamp-3 text-sm">{r.review}</p>}
@@ -268,17 +275,25 @@ export default function BookDetail() {
         )}
       </Block>
 
-      {/* Quotes */}
-      <Block title="Quotes & notes" onAdd={() => setSheet({ kind: 'note' })}>
+      {/* Chapter notes & quotes */}
+      <Block title="Chapter notes" onAdd={() => setSheet({ kind: 'note', chapter: lastChapter(notes) })}>
         {notes.length === 0 ? (
-          <p className="text-sm text-muted">Save lines you loved and thoughts as you go.</p>
+          <p className="text-sm text-muted">Jot thoughts chapter by chapter, and save lines you loved.</p>
         ) : (
-          [...notes].sort((a, b) => b.createdAt - a.createdAt).map((n) => (
-            <button key={n.id} onClick={() => setSheet({ kind: 'note', note: n })} className="mb-2 w-full rounded-xl bg-sunk p-3 text-left">
-              {n.kind === 'quote' && <Quote size={14} className="mb-1 text-accent" />}
-              <p className={`text-sm ${n.kind === 'quote' ? 'font-serif italic' : ''}`}>{n.text}</p>
-              {n.page && <p className="mt-1 text-xs text-muted">{n.page}</p>}
-            </button>
+          groupByChapter(notes).map((g) => (
+            <div key={g.chapter ?? '_general'} className="mb-3 last:mb-0">
+              <div className="mb-1.5 flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted">{chapterLabel(g.chapter)} <span className="font-semibold normal-case">· {g.items.length}</span></h3>
+                <button className="text-xs font-semibold text-accent" aria-label={`Add note to ${chapterLabel(g.chapter)}`} onClick={() => setSheet({ kind: 'note', chapter: g.chapter })}>+ Note</button>
+              </div>
+              {[...g.items].sort((a, b) => a.createdAt - b.createdAt).map((n) => (
+                <button key={n.id} onClick={() => setSheet({ kind: 'note', note: n })} className="mb-2 w-full rounded-xl bg-sunk p-3 text-left">
+                  {n.kind === 'quote' && <Quote size={14} className="mb-1 text-accent" />}
+                  <p className={`whitespace-pre-line text-sm ${n.kind === 'quote' ? 'font-serif italic' : ''}`}>{n.text}</p>
+                  {(n.page || n.kind === 'annotation') && <p className="mt-1 text-xs text-muted">{[n.kind === 'annotation' && 'Annotation', n.page].filter(Boolean).join(' · ')}</p>}
+                </button>
+              ))}
+            </div>
           ))
         )}
       </Block>
@@ -347,7 +362,7 @@ export default function BookDetail() {
       {sheet?.kind === 'copy' && <CopySheet bookId={book.id} copy={sheet.copy} open onClose={close} />}
       {sheet?.kind === 'preorder' && <PreorderSheet bookId={book.id} preorder={sheet.preorder} defaultRelease={upcoming ? book.pubDate : undefined} open onClose={close} />}
       {sheet?.kind === 'read' && <ReadThroughSheet bookId={book.id} rt={sheet.rt} open onClose={close} />}
-      {sheet?.kind === 'note' && <NoteSheet bookId={book.id} note={sheet.note} open onClose={close} />}
+      {sheet?.kind === 'note' && <NoteSheet bookId={book.id} note={sheet.note} chapter={sheet.chapter} open onClose={close} />}
       {sheet?.kind === 'session' && <SessionEditSheet book={book} session={sheet.session} open onClose={close} />}
       {sheet?.kind === 'start' && <StartSessionSheet book={book} open onClose={close} />}
     </div>

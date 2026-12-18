@@ -6,7 +6,8 @@ import { db } from '../db/db';
 import { findOrCreateAuthors } from '../db/repo';
 import type { Book } from '../lib/types';
 import { EVENT_STATUS } from '../lib/labels';
-import { countdown, prettyRange } from '../lib/dates';
+import { countdown, prettyDate, prettyRange, todayISO } from '../lib/dates';
+import { eventPreorders, eventTags, sortEvents } from '../lib/lineups';
 import { eventsToICS, shareOrDownload } from '../lib/ics';
 import { authorNames, useAuthorsMap } from '../lib/hooks';
 import { Cover, Empty, Field, PageHeader, Segmented, Sheet, confirmDelete } from '../components/ui';
@@ -20,6 +21,7 @@ export default function EventDetail() {
   const books = useLiveQuery(() => db.books.toArray(), []) ?? [];
   const copies = useLiveQuery(() => db.copies.toArray(), []) ?? [];
   const preorders = useLiveQuery(() => db.preorders.toArray(), []) ?? [];
+  const allEvents = useLiveQuery(() => db.events.toArray(), []);
   const [addAuthor, setAddAuthor] = useState(false);
   const [addBook, setAddBook] = useState(false);
 
@@ -28,6 +30,11 @@ export default function EventDetail() {
 
   const owned = new Set(copies.filter((c) => c.ownership === 'owned' && (c.format === 'paperback' || c.format === 'hardcover')).map((c) => c.bookId));
   const pickups = preorders.filter((p) => p.pickupEventId === ev.id);
+  // Open pre-orders for books by lineup authors (pickups here are listed separately).
+  const lineupPreorders = eventPreorders([ev], books, preorders).filter((l) => !l.pickupAt);
+  const otherEvents = sortEvents((allEvents ?? []).filter((e) => e.id !== ev.id && e.status !== 'skipped' && (e.dateTBD || !e.start || (e.end ?? e.start) >= todayISO())));
+  const tags = eventTags(allEvents ?? []);
+  const alsoAt = (aid: string) => otherEvents.filter((e) => e.authorIds.includes(aid));
   const lineupBooks = books.filter((b) => b.authorIds.some((a) => ev.authorIds.includes(a)));
   const bringList = ev.bookIds.map((bid) => books.find((b) => b.id === bid)).filter(Boolean) as Book[];
   // Owned physical books by lineup authors not yet on the bring list: signing candidates.
@@ -70,6 +77,7 @@ export default function EventDetail() {
       <section className="card mx-4 mt-5 p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="section-title">Author lineup</h2>
+          <Link to={`/events/lineups?e=${[ev.id, ...otherEvents.map((e) => e.id)].join(',')}&view=overlaps`} className="ml-auto mr-3 text-sm font-semibold text-accent">Compare</Link>
           <button className="flex items-center gap-1 text-sm font-semibold text-accent" aria-label="Add author to lineup" onClick={() => setAddAuthor(true)}><Plus size={16} /> Add</button>
         </div>
         {ev.authorIds.length === 0 && <p className="text-sm text-muted">No authors added yet.</p>}
@@ -88,6 +96,11 @@ export default function EventDetail() {
                   <div className="text-xs text-muted">
                     {theirs.length} in catalog · {have} owned in print{pre ? ` · ${pre} pre-ordered` : ''}
                   </div>
+                  {alsoAt(aid).length > 0 && (
+                    <div className="mt-0.5 text-xs font-semibold text-accent" title={alsoAt(aid).map((e) => e.name).join(', ')}>
+                      Also at {alsoAt(aid).map((e) => tags.get(e.id)).join(', ')}
+                    </div>
+                  )}
                 </div>
               </Link>
               <button aria-label={`Remove ${a.name}`} className="p-1 text-muted" onClick={() => db.events.update(ev.id, { authorIds: ev.authorIds.filter((x) => x !== aid) })}><X size={16} /></button>
@@ -126,6 +139,30 @@ export default function EventDetail() {
           </>
         )}
       </section>
+
+      {lineupPreorders.length > 0 && (
+        <section className="card mx-4 mt-4 p-4" aria-label="Pre-orders from this lineup">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="section-title">Pre-orders from this lineup</h2>
+            <Link to="/preorders" className="text-sm font-semibold text-accent">All</Link>
+          </div>
+          {lineupPreorders.map(({ preorder: p }) => {
+            const b = books.find((x) => x.id === p.bookId);
+            if (!b) return null;
+            return (
+              <Link key={p.id} to={`/book/${b.id}`} className="flex items-center gap-3 py-1.5">
+                <Cover book={b} size="xs" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{b.title}</div>
+                  <div className="text-xs text-muted">
+                    {[authorNames(b, authors), p.releaseDate ? `${prettyDate(p.releaseDate)} (${countdown(p.releaseDate)})` : 'release TBD', p.retailer, p.price != null && `$${p.price.toFixed(2)}`].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </section>
+      )}
 
       {pickups.length > 0 && (
         <section className="card mx-4 mt-4 p-4">

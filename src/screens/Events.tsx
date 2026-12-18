@@ -8,6 +8,7 @@ import type { BookEvent } from '../lib/types';
 import { prettyDate, prettyRange, todayISO } from '../lib/dates';
 import { draftFromLink, eventsToICS, parseICS, shareOrDownload } from '../lib/ics';
 import { Empty, Field, PageHeader, Segmented, Sheet } from '../components/ui';
+import { defaultSelection, eventPreorders, lineupRows } from '../lib/lineups';
 
 type Tab = 'upcoming' | 'tbd' | 'past' | 'calendar';
 
@@ -48,12 +49,21 @@ export function EventCard({ e }: { e: BookEvent }) {
 export default function Events() {
   const events = useLiveQuery(() => db.events.toArray(), []) ?? [];
   const authors = useLiveQuery(() => db.authors.toArray(), []) ?? [];
+  const books = useLiveQuery(() => db.books.toArray(), []) ?? [];
+  const preorders = useLiveQuery(() => db.preorders.toArray(), []) ?? [];
   const [tab, setTab] = useState<Tab>('upcoming');
   const [month, setMonth] = useState(new Date());
   const [linkOpen, setLinkOpen] = useState(false);
   const [link, setLink] = useState('');
   const nav = useNavigate();
   const today = todayISO();
+
+  const lineupStats = useMemo(() => {
+    const ids = new Set(defaultSelection(events, today));
+    const sel = events.filter((e) => ids.has(e.id));
+    const rows = lineupRows(sel, { books: [], copies: [], preorders: [] });
+    return { authors: rows.length, overlaps: rows.filter((r) => r.eventIds.length > 1).length, preorders: eventPreorders(sel, books, preorders).length };
+  }, [events, books, preorders, today]);
 
   const lists = useMemo(() => {
     const dated = events.filter((e) => !e.dateTBD && e.start);
@@ -98,6 +108,16 @@ export default function Events() {
         </label>
         <button className="btn-ghost flex-1 px-2 text-xs" onClick={exportIcs}><Download size={14} /> To calendar</button>
       </div>
+      <Link to="/events/lineups" className="card mx-4 mb-3 flex items-center gap-3 p-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><Users size={20} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Lineups & overlaps</span>
+          <span className="block truncate text-xs text-muted">
+            {lineupStats.authors} authors · {lineupStats.overlaps} at 2+ events · {lineupStats.preorders} related pre-orders
+          </span>
+        </span>
+        <ChevronRight size={18} className="text-muted" />
+      </Link>
       <div className="px-4">
         <Segmented<Tab>
           options={[

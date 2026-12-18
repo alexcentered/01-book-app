@@ -53,7 +53,7 @@ export function yearStats(
   const rated = finishedRts.filter((r) => r.rating != null);
   const ratingBuckets = [0, 0, 0, 0, 0];
   for (const r of rated) ratingBuckets[Math.min(4, Math.max(0, Math.ceil(r.rating!) - 1))]++;
-  const spiced = finishedRts.filter((r) => r.spice != null);
+  const spiced = finishedBooks.filter((b) => b.spice != null);
   const fav = [...rated].sort((a, b) => b.rating! - a.rating!)[0];
   const activeIds = new Set([...finishedBooks.map((b) => b.id), ...sessions.map((s) => s.bookId)]);
   const copies = data.copies.filter((c) => activeIds.has(c.bookId));
@@ -68,7 +68,7 @@ export function yearStats(
     finishedByMonth,
     ratingBuckets,
     avgRating: rated.length ? rated.reduce((s, r) => s + r.rating!, 0) / rated.length : undefined,
-    avgSpice: spiced.length ? spiced.reduce((s, r) => s + r.spice!, 0) / spiced.length : undefined,
+    avgSpice: spiced.length ? spiced.reduce((s, b) => s + b.spice!, 0) / spiced.length : undefined,
     formatMix: count(copies.map((c) => c.format)),
     sourceMix: count(copies.map((c) => c.source)),
     topAuthors: count(finishedBooks.flatMap((b) => b.authorIds.map((a) => authorName.get(a) ?? '?'))).slice(0, 5),

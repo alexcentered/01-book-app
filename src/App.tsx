@@ -18,6 +18,7 @@ const RelationshipMap = lazy(() => import('./screens/RelationshipMap'));
 const ImportExport = lazy(() => import('./screens/ImportExport'));
 const Settings = lazy(() => import('./screens/Settings'));
 const Notes = lazy(() => import('./screens/Notes'));
+const Lineups = lazy(() => import('./screens/Lineups'));
 
 export default function App() {
   useTheme();
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="authors" element={<Authors />} />
           <Route path="author/:id" element={<AuthorDetail />} />
           <Route path="events" element={<Events />} />
+          <Route path="events/lineups" element={<Lineups />} />
           <Route path="event/new" element={<EventEdit />} />
           <Route path="event/:id" element={<EventDetail />} />
           <Route path="event/:id/edit" element={<EventEdit />} />

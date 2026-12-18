@@ -25,6 +25,16 @@ export class DogEarDB extends Dexie {
       notes: 'id, bookId, createdAt',
       settings: 'key',
     });
+    // v2: spice moves from read-throughs onto the book; shelfNote becomes myNotes.
+    this.version(2)
+      .stores({ notes: 'id, bookId, createdAt, chapter' })
+      .upgrade(async (tx) => {
+        const rts = (await tx.table('readThroughs').toArray()) as LegacyRow[];
+        const books = (await tx.table('books').toArray()) as LegacyRow[];
+        const migrated = migrateLegacy(books, rts);
+        await tx.table('books').bulkPut(migrated.books);
+        await tx.table('readThroughs').bulkPut(migrated.rts);
+      });
   }
 }
 
@@ -47,3 +57,30 @@ export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+type LegacyRow = Record<string, unknown> & { id: string };
+
+/** Moves legacy fields (shelfNote, read-through spice) onto the current shape. Used by the v2 upgrade and backup restore. */
+export function migrateLegacy<B extends LegacyRow, R extends LegacyRow>(books: B[], rts: R[]): { books: B[]; rts: R[] } {
+  const spiceByBook = new Map<string, { spice: number; at: string }>();
+  for (const r of rts) {
+    if (typeof r.spice !== 'number') continue;
+    const at = String(r.finishedAt ?? r.startedAt ?? '');
+    const prev = spiceByBook.get(String(r.bookId));
+    if (!prev || at >= prev.at) spiceByBook.set(String(r.bookId), { spice: r.spice, at });
+  }
+  const outBooks = books.map((b) => {
+    const next: LegacyRow = { ...b };
+    if (typeof next.shelfNote === 'string' && next.myNotes == null) next.myNotes = next.shelfNote;
+    delete next.shelfNote;
+    const sp = spiceByBook.get(b.id);
+    if (sp && next.spice == null) next.spice = sp.spice;
+    return next as B;
+  });
+  const outRts = rts.map((r) => {
+    const next: LegacyRow = { ...r };
+    delete next.spice;
+    return next as R;
+  });
+  return { books: outBooks, rts: outRts };
+}

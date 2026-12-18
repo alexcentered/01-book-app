@@ -95,12 +95,18 @@ export function Stars({ value, onChange, size = 22 }: { value?: number; onChange
 export function Spice({ value, onChange, size = 20 }: { value?: number; onChange?: (v: number | undefined) => void; size?: number }) {
   const v = value ?? 0;
   return (
-    <div className="flex" aria-label={`Spice ${v} of 5`}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <button key={i} type="button" disabled={!onChange} onClick={() => onChange?.(v === i ? undefined : i)} className="p-0.5 disabled:cursor-default">
-          <Flame size={size} className={i <= v ? 'text-ember' : 'text-line'} fill={i <= v ? 'currentColor' : 'none'} />
-        </button>
-      ))}
+    <div className="flex" role={onChange ? 'group' : 'img'} aria-label={onChange ? 'Spice level' : `Spice ${v} of 5`}>
+      {[1, 2, 3, 4, 5].map((i) =>
+        onChange ? (
+          <button key={i} type="button" aria-label={`Spice ${i} of 5`} aria-pressed={i <= v} onClick={() => onChange(v === i ? undefined : i)} className="p-0.5">
+            <Flame size={size} className={i <= v ? 'text-ember' : 'text-line'} fill={i <= v ? 'currentColor' : 'none'} />
+          </button>
+        ) : (
+          <span key={i} className="p-0.5" aria-hidden="true">
+            <Flame size={size} className={i <= v ? 'text-ember' : 'text-line'} fill={i <= v ? 'currentColor' : 'none'} />
+          </span>
+        ),
+      )}
     </div>
   );
 }

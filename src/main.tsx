@@ -7,11 +7,11 @@ import '@fontsource/nunito-sans/600.css';
 import '@fontsource/nunito-sans/700.css';
 import './index.css';
 import App from './App';
-import { seedIfEmpty } from './db/seed';
+import { refreshSeedEvents, seedIfEmpty } from './db/seed';
 
 // Ask the browser to keep her library even under storage pressure (Safari honors this for home-screen apps).
 navigator.storage?.persist?.().catch(() => {});
-seedIfEmpty().catch(console.error);
+seedIfEmpty().then(refreshSeedEvents).catch(console.error);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

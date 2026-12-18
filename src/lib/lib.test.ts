@@ -123,6 +123,7 @@ describe('lineups & overlaps', () => {
   it('makes short event tags', () => {
     expect(eventTag({ name: 'Love and Books' })).toBe('LB');
     expect(eventTag({ name: 'LA Times Festival of Books' })).toBe('LATFB');
+    expect(eventTag({ name: 'Cali Author Takeover: Summer Breeze Book Fest' })).toBe('CAT');
   });
 });
 

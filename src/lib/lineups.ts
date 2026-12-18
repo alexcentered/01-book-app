@@ -21,7 +21,7 @@ export function defaultSelection(events: BookEvent[], today: string): string[] {
 
 /** Short badge for an event: "Love and Books" -> "LB", "LA Times Festival of Books" -> "LATFB". */
 export function eventTag(e: Pick<BookEvent, 'name'>): string {
-  const words = e.name.replace(/[^\p{L}\p{N}\s&]/gu, ' ').split(/\s+/).filter(Boolean);
+  const words = e.name.split(':')[0].replace(/[^\p{L}\p{N}\s&]/gu, ' ').split(/\s+/).filter(Boolean);
   const caps = words.filter((w) => !/^(and|of|the|a|an|&|for|in|at)$/i.test(w));
   const tag = caps.map((w) => (/^[A-Z]{2,4}$/.test(w) ? w : w[0].toUpperCase())).join('');
   return (tag || e.name.slice(0, 3)).slice(0, 6);

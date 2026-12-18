@@ -37,6 +37,7 @@ test('full mission: seed events, add, read, pre-order, events, import, export, o
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
   // Seeded events show up
+  await expect(page.getByText('Love-In-Books Hollywood')).toBeVisible();
   await expect(page.getByText('Black Romance Book Fest')).toBeVisible();
 
   // Add via search
@@ -121,8 +122,8 @@ test('full mission: seed events, add, read, pre-order, events, import, export, o
 
   // Same author on a second (seeded) lineup creates an overlap
   await page.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
-  await page.getByRole('button', { name: /Date TBD/ }).click();
   await page.getByText('Black Romance Book Fest').click();
+  await expect(page.getByText(/Jun 11/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Add author to lineup' }).click();
   await page.getByRole('dialog').getByLabel('Author name').fill('Emily');
   await page.getByRole('dialog').getByRole('button', { name: 'Emily Henry' }).click();
@@ -132,10 +133,19 @@ test('full mission: seed events, add, read, pre-order, events, import, export, o
   // Lineups & overlaps
   await page.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
   await page.getByRole('link', { name: /Lineups & overlaps/ }).click();
-  await page.getByRole('button', { name: /Overlaps 1/ }).click();
+  await page.getByRole('button', { name: /Overlaps 2/ }).click();
   await expect(page.getByRole('region', { name: 'Authors' }).getByRole('link', { name: /Emily Henry/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Authors' }).getByRole('link', { name: /Kelly R\. Nelson/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Pre-orders for these events' }).getByRole('link', { name: /Funny Story/ })).toBeVisible();
   await page.screenshot({ path: join(SHOTS, 'lineups-light.png'), fullPage: true });
+
+  // Authors tab: her authors by default, event lineups one tap away
+  await page.goto('/#/authors');
+  await expect(page.getByRole('button', { name: /^Mine 1$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Emily Henry/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Kennedy Ryan/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /At events/ }).click();
+  await expect(page.getByRole('link', { name: /Kennedy Ryan/ })).toBeVisible();
 
   // Import Goodreads CSV
   await page.goto('/#/io');
@@ -191,8 +201,7 @@ test('dark mode screenshots', async ({ browser }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.screenshot({ path: join(SHOTS, 'home-dark.png') });
   await page.goto('/#/events');
-  await page.getByRole('button', { name: /Date TBD/ }).click();
-  await expect(page.getByText('Cali Author Takeover')).toBeVisible();
+  await expect(page.getByText(/Cali Author Takeover/)).toBeVisible();
   await page.screenshot({ path: join(SHOTS, 'events-dark.png') });
   await ctx.close();
 });

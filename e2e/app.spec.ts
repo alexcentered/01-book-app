@@ -1,0 +1,157 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ROOT = process.cwd();
+const fx = (n: string) => join(ROOT, 'src', 'io', '__fixtures__', n);
+const SHOTS = join(ROOT, 'screenshots');
+
+// Metadata APIs are mocked so tests are deterministic and offline-safe.
+async function mockMetadata(page: Page) {
+  await page.route(/googleapis\.com\/books/, (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            id: 'gb1',
+            volumeInfo: {
+              title: 'Funny Story', authors: ['Emily Henry'], publisher: 'Berkley', publishedDate: '2024-04-23', pageCount: 400,
+              categories: ['Fiction / Romance'], description: 'A shimmering, joyful new novel.',
+              industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780593441282' }],
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(/openlibrary\.org\/search/, (r) => r.fulfill({ json: { docs: [] } }));
+  await page.route(/covers\.openlibrary\.org|books\.google/, (r) => r.fulfill({ status: 404, body: '' }));
+}
+
+test.beforeEach(async ({ page }) => {
+  await mockMetadata(page);
+});
+
+test('full mission: seed events, add, read, pre-order, events, import, export, offline', async ({ page, context }) => {
+  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'ERASE' : undefined));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+  // Seeded events show up
+  await expect(page.getByText('Black Romance Book Fest')).toBeVisible();
+
+  // Add via search
+  await page.getByRole('navigation').getByRole('link', { name: 'Add', exact: true }).click();
+  await page.getByPlaceholder('Title, author or ISBN').fill('funny story');
+  await page.getByRole('button', { name: 'Search books' }).click();
+  await page.getByText('Funny Story').first().click();
+  await page.getByRole('button', { name: 'Reading', exact: true }).click();
+  await page.getByText('I have a copy').click();
+  await page.getByRole('button', { name: 'Add book' }).click();
+  await expect(page.getByRole('heading', { name: 'Funny Story' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Emily Henry' })).toBeVisible();
+
+  // Timed session (paper), then stop at page 120
+  await page.getByRole('button', { name: /Start reading session/ }).click();
+  await page.getByRole('button', { name: /Start timer/ }).click();
+  await expect(page.getByRole('button', { name: /Stop/ })).toBeVisible();
+  await page.getByRole('button', { name: /Stop/ }).click();
+  await page.getByLabel(/Where did you stop/).fill('120');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText(/30%/).first()).toBeVisible();
+
+  // Past immersive session with edited times
+  await page.getByRole('button', { name: /Past session/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Immersive' }).click();
+  await sheet.getByRole('button', { name: '%' }).click();
+  await sheet.getByLabel('From', { exact: true }).fill('30');
+  await sheet.getByLabel('To', { exact: true }).fill('55');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Immersive ·').first()).toBeVisible();
+  await expect(page.getByText('55%').first()).toBeVisible();
+
+  // Pre-order
+  await page.getByRole('button', { name: 'Add to Pre-orders' }).click();
+  await page.getByRole('dialog').getByPlaceholder(/Barnes & Noble/).fill('Indie bookstore');
+  await page.getByRole('dialog').getByLabel('Price').fill('32.50');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/Indie bookstore/)).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'book-detail-light.png'), fullPage: true });
+
+  // Events: create, add lineup author that's already in the library, bring a book
+  await page.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
+  await page.getByRole('link', { name: 'New event' }).click();
+  await page.getByLabel('Name').fill('Love & Books Spring Signing');
+  await page.getByLabel('Start date').fill('2027-03-06');
+  await page.getByLabel('City').fill('Los Angeles, CA');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Add author to lineup' }).click();
+  await page.getByRole('dialog').getByLabel('Author name').fill('Emily');
+  await page.getByRole('dialog').getByRole('button', { name: 'Emily Henry' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText(/1 in catalog/)).toBeVisible();
+  await page.getByRole('button', { name: 'Add book to bring or buy' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Funny Story/ }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText(/Buy|Bring/).first()).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'event-detail-light.png'), fullPage: true });
+
+  // Import Goodreads CSV
+  await page.goto('/#/io');
+  await page.locator('input[type=file]').setInputFiles(fx('goodreads.csv'));
+  await expect(page.getByText('Import from Goodreads')).toBeVisible();
+  await page.getByRole('button', { name: /Import 4 books/ }).click();
+  await expect(page.getByText(/Imported: 4 new/)).toBeVisible();
+
+  // Generic CSV goes through the column mapper
+  await page.locator('input[type=file]').setInputFiles(fx('hardcover-like.csv'));
+  await expect(page.getByText('Match the columns')).toBeVisible();
+  await page.getByRole('button', { name: /Preview 2 rows/ }).click();
+  await page.getByRole('button', { name: /Import 2 books/ }).click();
+  await expect(page.getByText(/Imported: 2 new/)).toBeVisible();
+
+  // Backup download
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save full backup' }).click();
+  const file = await dl;
+  const backup = JSON.parse(readFileSync((await file.path())!, 'utf8'));
+  expect(backup.format).toBe('dog-ear-backup');
+  expect(backup.data.books.length).toBe(7);
+
+  // Library + stats
+  await page.goto('/#/library');
+  await expect(page.getByText('7 of 7 books')).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'library-light.png') });
+  await page.goto('/#/me');
+  await expect(page.getByText('How you read')).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'me-light.png'), fullPage: true });
+  await page.goto('/#/map');
+  await expect(page.getByText(/nodes/)).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'map-light.png') });
+
+  // Offline: service worker serves the app shell
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 }).catch(() => {});
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('Currently reading')).toBeVisible();
+  await page.goto('/#/events');
+  await expect(page.getByText('Love & Books Spring Signing')).toBeVisible();
+  await context.setOffline(false);
+});
+
+test('dark mode screenshots', async ({ browser }) => {
+  const ctx = await browser.newContext({ ...test.info().project.use, colorScheme: 'dark' });
+  const page = await ctx.newPage();
+  await mockMetadata(page);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.screenshot({ path: join(SHOTS, 'home-dark.png') });
+  await page.goto('/#/events');
+  await page.getByRole('button', { name: /Date TBD/ }).click();
+  await expect(page.getByText('Cali Author Takeover')).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, 'events-dark.png') });
+  await ctx.close();
+});

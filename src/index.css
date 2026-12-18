@@ -1,0 +1,110 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Warm paper palette. Colors are space-separated RGB so Tailwind opacity modifiers work. */
+:root,
+[data-theme='light'] {
+  --paper: 244 237 226;
+  --card: 252 248 241;
+  --sunk: 234 225 211;
+  --ink: 43 36 32;
+  --muted: 120 108 98;
+  --line: 222 211 196;
+  --accent: 180 83 42; /* terracotta */
+  --accent-ink: 255 250 244;
+  --sage: 95 130 92;
+  --gold: 196 146 38;
+  --ember: 200 72 40;
+  --sky: 62 110 150;
+  /* Reading-mode series colors (validated: CVD + normal-vision separation, light surface) */
+  --m-paper: 224 99 42;
+  --m-digital: 37 125 224;
+  --m-audio: 0 163 134;
+  --m-immersive: 224 154 0;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --paper: 28 24 21;
+  --card: 39 34 30;
+  --sunk: 22 19 17;
+  --ink: 240 231 218;
+  --muted: 170 156 142;
+  --line: 62 55 49;
+  --accent: 226 125 82;
+  --accent-ink: 28 24 21;
+  --sage: 140 176 132;
+  --gold: 224 180 80;
+  --ember: 236 110 72;
+  --sky: 120 168 206;
+  --m-paper: 231 102 36;
+  --m-digital: 51 140 237;
+  --m-audio: 0 168 136;
+  --m-immersive: 210 142 5;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-paper text-ink font-sans antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+h1,
+h2,
+h3 {
+  @apply font-serif;
+}
+
+@layer components {
+  .card {
+    @apply bg-card rounded-2xl shadow-card border border-line/60;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-accent-ink;
+  }
+  .btn-ghost {
+    @apply btn bg-sunk text-ink;
+  }
+  .btn-danger {
+    @apply btn bg-ember/15 text-ember;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-line bg-card px-3 py-1 text-xs font-semibold text-ink whitespace-nowrap;
+  }
+  .chip-on {
+    @apply chip border-accent bg-accent text-accent-ink;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-card px-3 py-2.5 text-[16px] text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-accent/40;
+  }
+  .label {
+    @apply mb-1 block text-xs font-bold uppercase tracking-wide text-muted;
+  }
+  .section-title {
+    @apply font-serif text-lg font-semibold text-ink;
+  }
+  .pt-safe {
+    padding-top: max(env(safe-area-inset-top), 0.75rem);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}

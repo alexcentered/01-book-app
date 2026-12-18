@@ -1,0 +1,20 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@fontsource/fraunces/500.css';
+import '@fontsource/fraunces/600.css';
+import '@fontsource/nunito-sans/400.css';
+import '@fontsource/nunito-sans/600.css';
+import '@fontsource/nunito-sans/700.css';
+import './index.css';
+import App from './App';
+import { seedIfEmpty } from './db/seed';
+
+// Ask the browser to keep her library even under storage pressure (Safari honors this for home-screen apps).
+navigator.storage?.persist?.().catch(() => {});
+seedIfEmpty().catch(console.error);
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

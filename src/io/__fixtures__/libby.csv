@@ -1,0 +1,4 @@
+cover,title,author,publisher,isbn,timestamp,activity,details,library,libraryKey,format
+https://img/1.jpg,Yellowface,R. F. Kuang,William Morrow,9780063250833,2024-02-01T18:22:00Z,Borrowed,Kindle,Los Angeles Public Library,lapl,ebook
+https://img/1.jpg,Yellowface,R. F. Kuang,William Morrow,9780063250833,2024-02-15T09:00:00Z,Returned,Kindle,Los Angeles Public Library,lapl,ebook
+https://img/2.jpg,Funny Story,Emily Henry,Berkley,9780593441282,2024-05-03T10:00:00Z,Borrowed,Audiobook,LA County Library,lacounty,audiobook

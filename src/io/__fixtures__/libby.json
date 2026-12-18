@@ -1,0 +1,4 @@
+{"version":1,"timeline":[
+ {"cover":{"url":"https://img/1.jpg"},"title":{"text":"Yellowface","titleId":"1"},"author":"R. F. Kuang","publisher":"William Morrow","isbn":"9780063250833","timestamp":1706811720000,"activity":"Borrowed","details":"Kindle","library":{"text":"Los Angeles Public Library","key":"lapl"}},
+ {"cover":{"url":"https://img/3.jpg"},"title":{"text":"Iron Widow","titleId":"3"},"author":"Xiran Jay Zhao","publisher":"Penguin","isbn":"9780735269934","timestamp":1709811720000,"activity":"Borrowed","details":"Audiobook","library":{"text":"LA County Library","key":"lacounty"}}
+]}

@@ -31,7 +31,7 @@ import {
 } from '../lib/offerings';
 import { offeringsToICS, shareOrDownload } from '../lib/ics';
 import { parseCSV } from '../io/adapters';
-import { catalogFromCSV, catalogFromJSON, isCatalogCSV, isCatalogJSON } from '../io/catalog';
+import { catalogFromCSV, catalogFromJSON, isCatalogCSV, isCatalogJSON, webUrl } from '../io/catalog';
 import { FORMATS } from '../lib/labels';
 import type { Book, BookEvent, Interest, Offering, OfferingKind } from '../lib/types';
 import { Cover, Empty, Field, PageHeader, Segmented, Sheet, Toggle, confirmDelete } from '../components/ui';
@@ -522,8 +522,8 @@ export function OfferingRow({
           </button>
         ))}
         <span className="flex-1" />
-        {o.orderUrl && (
-          <a href={o.orderUrl} target="_blank" rel="noreferrer" className="chip px-2.5" aria-label={`Order page for ${o.title}`}>
+        {webUrl(o.orderUrl) && (
+          <a href={webUrl(o.orderUrl)} target="_blank" rel="noreferrer" className={`chip px-2.5 ${closed || o.preorderId || o.orderedAt ? '' : 'border-accent text-accent'}`} aria-label={`Order form for ${o.title}`}>
             <ExternalLink size={12} /> Order
           </a>
         )}
@@ -614,7 +614,16 @@ export function OfferingSheet({ open, offering, defaultEventIds, events, onClose
       </div>
       <Field label="Edition"><input className="input" value={o.edition ?? ''} onChange={(e) => set({ edition: e.target.value || undefined })} placeholder="Sprayed edges, special cover, bundle…" /></Field>
       <Field label="Sold by"><input className="input" value={o.seller ?? ''} onChange={(e) => set({ seller: e.target.value || undefined })} placeholder="Author shop, event bookseller…" /></Field>
-      <Field label="Order link"><input className="input" value={o.orderUrl ?? ''} onChange={(e) => set({ orderUrl: e.target.value || undefined })} placeholder="https://…" /></Field>
+      <Field label="Order link">
+        <div className="flex gap-2">
+          <input className="input flex-1" value={o.orderUrl ?? ''} onChange={(e) => set({ orderUrl: e.target.value || undefined })} placeholder="https://…" />
+          {webUrl(o.orderUrl) && (
+            <a href={webUrl(o.orderUrl)} target="_blank" rel="noreferrer" className="btn-ghost shrink-0 px-3" aria-label="Open order form">
+              <ExternalLink size={16} /> Open
+            </a>
+          )}
+        </div>
+      </Field>
       <Toggle label="Signed" checked={!!o.signed} onChange={(signed) => set({ signed })} />
       <Toggle label="Personalized" checked={!!o.personalized} onChange={(personalized) => set({ personalized })} />
       <p className="label">Availability</p>
@@ -913,10 +922,19 @@ function MyListView({
       {next && (
         <div className={`mt-3 rounded-2xl p-3 ${urgent ? 'bg-ember/10' : 'bg-accent/10'}`} aria-label="Next deadline">
           <p className={`text-xs font-bold uppercase tracking-wide ${urgent ? 'text-ember' : 'text-accent'}`}>Next deadline · {countdown(next.ordersClose)}</p>
-          <p className="mt-0.5 font-semibold">{next.title}</p>
-          <p className="text-xs text-muted">
-            {[next.authorIds.map(nameOf).filter(Boolean).join(', '), next.eventIds.map(eventName).join(', '), `order by ${prettyDate(next.ordersClose)}`].filter(Boolean).join(' · ')}
-          </p>
+          <div className="mt-0.5 flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{next.title}</p>
+              <p className="text-xs text-muted">
+                {[next.authorIds.map(nameOf).filter(Boolean).join(', '), next.eventIds.map(eventName).join(', '), `order by ${prettyDate(next.ordersClose)}`].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            {webUrl(next.orderUrl) && (
+              <a href={webUrl(next.orderUrl)} target="_blank" rel="noreferrer" className="btn-primary shrink-0 px-3 py-1.5 text-sm" aria-label={`Order now: ${next.title}`}>
+                <ExternalLink size={14} /> Order now
+              </a>
+            )}
+          </div>
         </div>
       )}
 

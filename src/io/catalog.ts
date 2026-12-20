@@ -7,6 +7,7 @@ import { toISODate } from '../lib/dates';
  * Two shapes carry the same data:
  *  - JSON: { events: [{ event_name, date_start, order_forms: [{ seller_name, close_date, items: [...] }] }] }
  *  - CSV: one row per item with event_name, seller_name, order_form_close_date, product_id, title…
+ * A form's order_form_url (JSON form field or CSV column) becomes every item's Order link.
  * Each item becomes one offering per event (forms for different events have their own deadlines).
  */
 
@@ -17,6 +18,8 @@ const numOrU = (v: unknown) => {
   return Number.isFinite(n) ? n : undefined;
 };
 const yes = (v: unknown) => v === true || /^(true|yes|1)$/i.test(str(v));
+/** Only real web links become tappable (an imported file can't slip in a javascript: link). */
+export const webUrl = (v: unknown) => (/^https?:\/\/\S+$/i.test(str(v)) ? str(v) : undefined);
 const cleanSeller = (s: string) => s.replace(/[,;]+$/, '').replace(/\s+/g, ' ').trim();
 
 export function isCatalogJSON(x: unknown): boolean {
@@ -36,6 +39,7 @@ interface Flat {
   closeDate?: string;
   formClosed: boolean;
   formDescription?: string;
+  orderUrl?: string;
   itemType: string;
   productId: string;
   title: string;
@@ -110,6 +114,7 @@ function toDraft(f: Flat, events: BookEvent[]): OfferingDraft & { eventText?: st
     ordersClose: toISODate(f.closeDate),
     releaseDate: toISODate(f.releaseDate),
     seller: f.seller,
+    orderUrl: f.orderUrl,
     status,
     notes: notes.join('\n') || undefined,
     // Same id from the JSON or the CSV export, so either file updates the other's items.
@@ -137,6 +142,7 @@ export function catalogFromJSON(json: unknown, events: BookEvent[]): OfferingDra
               closeDate: str(form.close_date) || undefined,
               formClosed: yes(form.preorders_closed) || yes(form.close_date_passed),
               formDescription: str(form.form_description) || undefined,
+              orderUrl: webUrl(form.order_form_url),
               itemType: str(it.item_type),
               productId: str(it.product_id),
               title,
@@ -184,6 +190,7 @@ export function catalogFromCSV(rows: Record<string, string>[], events: BookEvent
           closeDate: str(r.order_form_close_date) || undefined,
           formClosed: false,
           formDescription: str(r.form_description) || undefined,
+          orderUrl: webUrl(r.order_form_url),
           itemType: str(r.item_type),
           productId: str(r.product_id),
           title: str(r.title),

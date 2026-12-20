@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { catalogFromCSV, catalogFromJSON, isCatalogCSV, isCatalogJSON } from './catalog';
+import { catalogFromCSV, catalogFromJSON, isCatalogCSV, isCatalogJSON, webUrl } from './catalog';
 import { parseCSV } from './adapters';
 import type { BookEvent } from '../lib/types';
 import { db, TABLES } from '../db/db';
 import { seedIfEmpty } from '../db/seed';
-import { loadBundledCatalog } from '../db/catalog';
+import { CATALOG_VERSION, loadBundledCatalog } from '../db/catalog';
 import { markOrdered, setInterest } from '../db/offerings';
 import { budget } from '../lib/offerings';
 import { setSetting } from '../db/repo';
@@ -67,6 +67,17 @@ describe('order-form catalogs', () => {
     expect(new Set(d.map((x) => x.sourceId)).size).toBe(6);
   });
 
+  it('order links: a form link reaches every item; only web links count', () => {
+    const withLink = { events: [{ ...sample.events[0], order_forms: sample.events[0].order_forms.map((f) => ({ ...f, order_form_url: 'https://beventi.co/orderform/abc123' })) }] };
+    const d = catalogFromJSON(withLink, events);
+    expect(d.length).toBeGreaterThan(0);
+    expect(d.every((x) => x.orderUrl === 'https://beventi.co/orderform/abc123')).toBe(true);
+    expect(catalogFromJSON(sample, events).every((x) => x.orderUrl === undefined)).toBe(true);
+    expect(webUrl('javascript:alert(1)')).toBeUndefined();
+    expect(webUrl('beventi.co/x')).toBeUndefined();
+    expect(webUrl(' https://beventi.co/orderform/x ')).toBe('https://beventi.co/orderform/x');
+  });
+
   it('the CSV export gives the same items and ids as the JSON', () => {
     const csv = [
       'event_name,event_start,seller_name,seller_type,order_form_close_date,item_type,title,category,format,version,edition_features,signed,price,currency,variant_count,variant_options,bundle_contents,product_id,form_description,item_preorders_closed,quantity_available',
@@ -99,6 +110,26 @@ describe('shipped 2027 catalog', () => {
     expect(new Set(d.map((x) => x.sourceId)).size).toBe(2460);
     expect(d.filter((x) => x.kind === 'book')).toHaveLength(1891);
     expect(d.filter((x) => x.kind === 'bundle')).toHaveLength(336);
+    // Every item carries its seller's order form for that event.
+    expect(d.filter((x) => !/^https:\/\/beventi\.co\/orderform\/\w+$/.test(x.orderUrl ?? ''))).toHaveLength(0);
+    const forms = new Set(d.map((x) => x.orderUrl));
+    expect(forms.size).toBe(133);
+    const blossom = d.filter((x) => x.seller === 'A.Blossom');
+    expect(new Set(blossom.map((x) => `${x.eventIds[0]}→${x.orderUrl}`)).size).toBe(2); // one form per event
+  });
+
+  it('a catalog update adds the order links to items she already triaged', async () => {
+    const noLinks = JSON.parse(JSON.stringify(shipped));
+    for (const e of noLinks.events) for (const f of e.order_forms) delete f.order_form_url;
+    await loadBundledCatalog(async () => noLinks);
+    const first = (await db.offerings.toArray()).find((o) => o.price)!;
+    expect(first.orderUrl).toBeUndefined();
+    await setInterest(first.id, 'want');
+    await setSetting('catalogVersion', CATALOG_VERSION - 1); // her phone still has the earlier catalog
+    expect(await loadBundledCatalog(async () => shipped)).toEqual({ added: 0, updated: 2460 });
+    const after = (await db.offerings.get(first.id))!;
+    expect(after.interest).toBe('want');
+    expect(after.orderUrl).toMatch(/^https:\/\/beventi\.co\/orderform\//);
   });
 
   it('loads once, re-loads in place keeping her triage and orders', async () => {

@@ -341,6 +341,10 @@ test('shipped 2027 order-form catalog: loads, filters, pages, merch orders', asy
   await expect(items.getByRole('article', { name: 'Between A Soul Tie' })).toHaveCount(2);
   await expect(items.getByText(/Order by Feb 21/)).toBeVisible();
   await expect(items.getByText(/Order by Apr 12/)).toBeVisible();
+  // Each event's entry opens that event's order form
+  const soulTie = items.getByRole('article', { name: 'Between A Soul Tie' });
+  await expect(soulTie.filter({ hasText: 'Feb 21' }).getByRole('link', { name: 'Order form for Between A Soul Tie' })).toHaveAttribute('href', 'https://beventi.co/orderform/heitx9uhqr');
+  await expect(soulTie.filter({ hasText: 'Apr 12' }).getByRole('link', { name: 'Order form for Between A Soul Tie' })).toHaveAttribute('href', 'https://beventi.co/orderform/ux8xmux6zq');
   // Seller "A.Blossom" is the BRBF lineup's "A. Blossom"
   await filters.getByRole('button', { name: 'Author', exact: true }).click();
   await expect(items.getByRole('heading', { name: /A\. Blossom/ })).toBeVisible();
@@ -384,6 +388,7 @@ test('shipped 2027 order-form catalog: loads, filters, pages, merch orders', asy
   await expect(mine.getByRole('heading', { name: /^Maybe/ })).toContainText('1 · $21');
   await expect(mine.getByRole('heading', { name: /^Ordered/ })).toContainText('1 · $35');
   await expect(mine.getByLabel('Next deadline')).toContainText('Between A Soul Tie');
+  await expect(mine.getByRole('link', { name: 'Order now: Between A Soul Tie' })).toHaveAttribute('href', 'https://beventi.co/orderform/heitx9uhqr');
   await page.screenshot({ path: join(SHOTS, 'planner-mylist-light.png'), fullPage: true });
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Share list' }).click();

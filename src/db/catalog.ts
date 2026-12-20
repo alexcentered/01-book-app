@@ -5,7 +5,7 @@ import { catalogFromJSON } from '../io/catalog';
 
 /** The event order-form catalog shipped with the app (public/catalog). Bump the version when the file changes. */
 export const CATALOG_FILE = 'catalog/preorders-2027.json';
-export const CATALOG_VERSION = 1;
+export const CATALOG_VERSION = 2; // 2: order-form links
 
 /**
  * Loads the shipped catalog once per version. Re-loads update items in place and keep her Want / Maybe / Skip

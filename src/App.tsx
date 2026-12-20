@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { HashRouter, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import Home from './screens/Home';
 import Library from './screens/Library';
@@ -28,6 +28,7 @@ export default function App() {
     <HashRouter>
       <Routes>
         <Route path="activate/:invite/:key" element={<Activate />} />
+        <Route path="activate/*" element={<Activate />} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="library" element={<Library />} />
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="io" element={<ImportExport />} />
           <Route path="settings" element={<Settings />} />
           <Route path="notes" element={<Notes />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </HashRouter>

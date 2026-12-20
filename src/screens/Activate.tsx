@@ -79,7 +79,9 @@ export default function Activate() {
   return <main className="mx-auto max-w-md p-6 pt-safe">
     <h1 className="font-serif text-3xl">Your private library</h1>
     <p className="my-4">Save your books and covers in this browser. Open this link on the iPhone where you want to read.</p>
-    <button className="btn-primary" disabled={busy} onClick={openLibrary}>{busy ? 'Saving your library…' : 'Save my library'}</button>
+    {/^[A-Za-z0-9_-]{43}$/.test(invite) && /^[A-Za-z0-9_-]{43}$/.test(key)
+      ? <button className="btn-primary" disabled={busy} onClick={openLibrary}>{busy ? 'Saving your library…' : 'Save my library'}</button>
+      : <p role="alert" className="mt-4">This setup link is incomplete. Copy the whole link from the message and open it again.</p>}
     {error && <p role="alert" className="mt-4">{error}</p>}
   </main>;
 }

@@ -382,7 +382,7 @@ export function OfferingRow({
             {o.price != null && <span className="shrink-0 font-semibold">{money(o.price)}</span>}
           </div>
           <div className="truncate text-xs text-muted">
-            {[!hideAuthor && by, o.edition, o.signed && 'Signed', o.personalized && 'Personalized', o.seller].filter(Boolean).join(' · ')}
+            {[!hideAuthor && by, o.edition, o.signed && !/\bsigned\b/i.test(o.edition ?? '') && 'Signed', o.personalized && !/personali[sz]ed/i.test(o.edition ?? '') && 'Personalized', o.seller].filter(Boolean).join(' · ')}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
             {o.eventIds.map((id) => (

@@ -46,6 +46,8 @@ export function fromGoodreads(rows: Row[]): ImportRecord[] {
       rec.isbn13 = ids.isbn13;
       rec.isbn10 = parseIsbn(r['ISBN']).isbn10 ?? ids.isbn10;
       if (r['Book Id']) rec.externalIds.goodreads = r['Book Id'];
+      const jacket = r['Cover URL']?.trim();
+      if (jacket && /^https:\/\/[^\s]+$/i.test(jacket)) rec.coverUrl = jacket;
       const rating = toNum(r['My Rating']);
       rec.rating = rating ? rating : undefined;
       rec.publisher = r['Publisher'] || undefined;

@@ -1,3 +1,7 @@
+import cover9780062941282 from '../assets/covers/9780062941282.jpg';
+import cover9780062872845 from '../assets/covers/9780062872845.jpg';
+import cover9780062872869 from '../assets/covers/9780062872869.jpg';
+import cover9781538715680 from '../assets/covers/9781538715680.jpg';
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Flame, Star, X, Plus } from 'lucide-react';
@@ -35,12 +39,21 @@ function hash(s: string) {
   return Math.abs(h);
 }
 
+// Edition jackets for ISBN URLs that Open Library returns as missing.
+const localCovers: Record<string, string> = {
+  'https://covers.openlibrary.org/b/isbn/9780062941282-L.jpg?default=false': cover9780062941282,
+  'https://covers.openlibrary.org/b/isbn/9780062872845-L.jpg?default=false': cover9780062872845,
+  'https://covers.openlibrary.org/b/isbn/9780062872869-L.jpg?default=false': cover9780062872869,
+  'https://covers.openlibrary.org/b/isbn/9781538715680-L.jpg?default=false': cover9781538715680,
+};
+
 const SIZES = { xs: 'w-10', sm: 'w-14', md: 'w-24', lg: 'w-36', xl: 'w-44' } as const;
 
 export function Cover({ book, size = 'md', className = '' }: { book: Pick<Book, 'title' | 'coverUrl' | 'customCover'> & { author?: string }; size?: keyof typeof SIZES; className?: string }) {
   const blobUrl = useObjectUrl(book.customCover);
   const [failed, setFailed] = useState(false);
-  const src = blobUrl ?? (failed ? undefined : book.coverUrl);
+  const coverUrl = book.coverUrl && (localCovers[book.coverUrl] ?? book.coverUrl);
+  const src = blobUrl ?? (failed ? undefined : coverUrl);
   useEffect(() => setFailed(false), [book.coverUrl]);
   return (
     <div className={`${SIZES[size]} relative aspect-[2/3] shrink-0 overflow-hidden rounded-md shadow-book ${className}`}>

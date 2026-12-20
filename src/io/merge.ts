@@ -89,7 +89,13 @@ function impliedReads(r: ImportRecord): { start?: string; end?: string }[] {
 }
 
 /** Fields we fill on an existing book only where it's empty: never overwrite her edits. */
-const FILLABLE = ['isbn13', 'isbn10', 'asin', 'series', 'seriesIndex', 'publisher', 'pages', 'pubDate', 'coverUrl', 'subtitle'] as const;
+const FILLABLE = ['isbn13', 'isbn10', 'asin', 'series', 'seriesIndex', 'publisher', 'pages', 'pubDate', 'subtitle'] as const;
+
+function canFillCover(existing: Book, record: ImportRecord): boolean {
+  if (!record.coverUrl || existing.customCover) return false;
+  const defaultCover = `https://covers.openlibrary.org/b/isbn/${existing.isbn13}-L.jpg?default=false`;
+  return record.coverUrl !== existing.coverUrl && (!existing.coverUrl || existing.coverUrl === defaultCover);
+}
 
 export async function planImport(records: ImportRecord[]): Promise<PlanItem[]> {
   const idx = await buildIndex();
@@ -100,6 +106,7 @@ export async function planImport(records: ImportRecord[]): Promise<PlanItem[]> {
     if (!existing) return { record, action: 'new', changes: [], conflicts: [] } satisfies PlanItem;
     const changes: string[] = [];
     const conflicts: string[] = [];
+    if (canFillCover(existing, record)) changes.push('coverUrl');
     for (const f of FILLABLE) if (existing[f] == null && record[f] != null) changes.push(f);
     if (existing.shelf === 'none' && record.shelf && record.shelf !== 'none') changes.push('shelf');
     else if (record.shelf && record.shelf !== 'none' && record.shelf !== existing.shelf) conflicts.push(`shelf: yours "${existing.shelf}", file "${record.shelf}"`);
@@ -185,6 +192,7 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
         const existing = (await db.books.get(item.bookId!))!;
         undo.bookPreimages.push(structuredCloneSafe(existing));
         const patch: Partial<Book> = { updatedAt: Date.now() };
+        if (canFillCover(existing, r)) patch.coverUrl = r.coverUrl;
         for (const f of FILLABLE) if (existing[f] == null && r[f] != null) (patch as Record<string, unknown>)[f] = r[f];
         if (r.shelf && r.shelf !== 'none' && (existing.shelf === 'none' || opts.preferImported)) patch.shelf = r.shelf;
         patch.tags = [...new Set([...existing.tags, ...r.tags])];

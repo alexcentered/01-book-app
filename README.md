@@ -26,9 +26,9 @@ It brings together what the popular book apps do (Goodreads, StoryGraph, Fable, 
 - **Export**: a full backup (JSON, including custom covers), Goodreads-format CSV (importable by StoryGraph, Hardcover, Fable and others), StoryGraph-format CSV, and events as `.ics`.
 - Auto light/dark theme, works offline, and data stays on the device.
 
-### Events and Beventi
+### Events
 
-Beventi's Terms of Service (§13) prohibit scraping and automated extraction, so Dog-Ear does **not** pull data from Beventi. Instead she pastes an event link (the name is pre-filled and the link saved, with no fetch), imports an `.ics` file she downloaded herself, or adds the event by hand. The four starter events are seeded with **TBD / unverified** dates for her to update.
+Events can be added by pasting a link (which pre-fills the name and saves the link), importing an `.ics` file, or entering them by hand. The four starter events are seeded with **TBD / unverified** dates for her to update.
 
 ## Install on iPhone
 

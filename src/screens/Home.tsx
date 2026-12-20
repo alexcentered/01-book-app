@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, CalendarDays, Flame, Package, Play, Target } from 'lucide-react';
+import { BookOpen, CalendarDays, Flame, Package, Play, ShoppingBag, Target } from 'lucide-react';
+import { isOpen } from '../lib/offerings';
 import { db } from '../db/db';
 import type { Book } from '../lib/types';
 import { useActiveSession, useAuthorsMap, useSetting } from '../lib/hooks';
 import { bookProgress, readingStreak } from '../lib/progress';
-import { countdown, prettyDate, prettyRange, todayISO } from '../lib/dates';
+import { countdown, daysUntil, prettyDate, prettyRange, todayISO } from '../lib/dates';
 import { BookRow, BookTile, HScroll } from '../components/BookBits';
 import { Empty, ModeBars, PageHeader, ProgressBar, Section } from '../components/ui';
 import { StartSessionSheet } from '../components/SessionSheets';
@@ -17,6 +18,7 @@ export default function Home() {
   const sessions = useLiveQuery(() => db.sessions.toArray(), []) ?? [];
   const preorders = useLiveQuery(() => db.preorders.toArray(), []) ?? [];
   const events = useLiveQuery(() => db.events.toArray(), []) ?? [];
+  const offerings = useLiveQuery(() => db.offerings.toArray(), []) ?? [];
   const finishedThisYear = useLiveQuery(
     () => db.readThroughs.where('finishedAt').startsWith(String(new Date().getFullYear())).filter((r) => r.outcome === 'finished').count(),
     [],
@@ -27,6 +29,9 @@ export default function Home() {
   const [starting, setStarting] = useState<Book | null>(null);
 
   const byId = new Map(books.map((b) => [b.id, b]));
+  const closingSoon = offerings
+    .filter((o) => (o.interest === 'want' || o.interest === 'maybe') && !o.preorderId && isOpen(o) && (daysUntil(o.ordersClose) ?? 99) <= 7)
+    .sort((a, b) => (a.ordersClose ?? '').localeCompare(b.ordersClose ?? ''));
   const reading = books.filter((b) => b.shelf === 'reading').sort((a, b) => b.updatedAt - a.updatedAt);
   const upNext = books.filter((b) => b.shelf === 'up-next').sort((a, b) => (a.upNextOrder ?? 0) - (b.upNextOrder ?? 0));
   const today = todayISO();
@@ -109,6 +114,21 @@ export default function Home() {
           <HScroll>
             {upNext.map((b) => (
               <BookTile key={b.id} book={b} authors={authors} />
+            ))}
+          </HScroll>
+        </Section>
+      )}
+
+      {closingSoon.length > 0 && (
+        <Section title="Order deadlines" action={<Link className="text-sm font-semibold text-accent" to="/events/planner">Planner</Link>}>
+          <HScroll>
+            {closingSoon.map((o) => (
+              <Link key={o.id} to="/events/planner" className="card w-44 shrink-0 p-3">
+                <ShoppingBag size={16} className="text-ember" />
+                <div className="mt-1 line-clamp-2 text-sm font-semibold">{o.title}</div>
+                <div className="truncate text-xs text-muted">{o.authorIds.map((a) => authors.get(a)?.name).filter(Boolean).join(', ')}</div>
+                <div className="mt-1 text-xs font-semibold text-ember">Order {countdown(o.ordersClose) === 'today' ? 'today' : `by ${prettyDate(o.ordersClose, false)} · ${countdown(o.ordersClose)}`}</div>
+              </Link>
             ))}
           </HScroll>
         </Section>

@@ -205,3 +205,114 @@ test('dark mode screenshots', async ({ browser }) => {
   await page.screenshot({ path: join(SHOTS, 'events-dark.png') });
   await ctx.close();
 });
+
+test('pre-order planner: import, triage, budget, reminders, ordered, offline', async ({ page, context }, info) => {
+  page.on('dialog', (d) => d.accept());
+  // Deadlines relative to today so the "closing soon" windows stay meaningful.
+  const day = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+  };
+  const csv = [
+    'Book Title,Author Name,Event,Price ($),Special Edition,Signed?,Order Deadline,Order Form,Sold By,Status',
+    `Before I Let Go,Kennedy Ryan,BRBF,$25.00,Sprayed edges hardcover,yes,${day(5)},https://example.com/bilg,Author shop,`,
+    `Reel,Kennedy Ryan,,$22.50,Paperback,yes,${day(20)},https://example.com/reel,Author shop,`,
+    `Summer Breeze Special,Kelly R. Nelson,BRBF; CAT,$30,Special cover,no,${day(60)},,Kelly R. Nelson Storyteller,`,
+    `Numbered Hardcover,A.C. Arthur,BRBF,45,Signed numbered,,${day(10)},,Event bookseller,Sold out`,
+    `Too Late,Aria Daze,BRBF,18,,,${day(-3)},,,`,
+  ].join('\n');
+  const file = info.outputPath('event-preorders.csv');
+  (await import('node:fs')).writeFileSync(file, csv);
+
+  await page.goto('/');
+  await expect(page.getByText('Black Romance Book Fest')).toBeVisible();
+  await page.goto('/#/events');
+  await page.getByRole('link', { name: /Pre-order planner/ }).click();
+  await expect(page.getByText('Nothing to plan yet')).toBeVisible();
+
+  // Import: rows without an event use the chosen one (BRBF)
+  await page.getByRole('button', { name: 'Import file' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByRole('button', { name: 'Black Romance Book Fest' }).click();
+  await dlg.getByLabel('Choose a file of items').setInputFiles(file);
+  await expect(dlg.getByText(/Match the columns/)).toBeVisible();
+  await dlg.getByRole('button', { name: 'Import 5 items' }).click();
+  await expect(dlg.getByText('Imported: 5 new, 0 updated')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Done' }).click();
+
+  const items = page.getByRole('region', { name: 'Available items' });
+  // Open only (default): sold-out and past-deadline items hidden
+  await expect(items.getByText('3 of 5 shown')).toBeVisible();
+  await expect(items.getByRole('article', { name: 'Too Late' })).toHaveCount(0);
+  // Item at two events shows under both when grouped by event
+  await expect(items.getByRole('article', { name: 'Summer Breeze Special' })).toHaveCount(2);
+
+  // Group by author
+  await page.getByRole('region', { name: 'Filters' }).getByRole('button', { name: 'Author', exact: true }).click();
+  await expect(items.getByRole('heading', { name: /Kennedy Ryan/ })).toBeVisible();
+  await expect(items.getByRole('heading', { name: /Kelly R\. Nelson/ })).toBeVisible();
+
+  // Closing within 30 days
+  await page.getByRole('button', { name: 'Closing ≤30d' }).click();
+  await expect(items.getByText('2 of 5 shown')).toBeVisible();
+  await page.getByRole('button', { name: 'Want: Before I Let Go' }).click();
+  await page.getByRole('button', { name: 'Maybe: Reel' }).click();
+  await page.getByRole('button', { name: 'Closing ≤30d' }).click();
+  await page.getByRole('button', { name: 'Skip: Summer Breeze Special' }).click();
+  await expect(items.getByText('2 of 5 shown')).toBeVisible();
+
+  // Budget per event with a cap
+  const brbf = page.getByTestId('budget-BRBF');
+  await expect(brbf).toContainText('$25 want');
+  await expect(brbf).toContainText('$22.50 maybe');
+  await brbf.getByRole('button', { name: 'Set cap' }).click();
+  await brbf.getByLabel('Budget cap').fill('40');
+  await brbf.getByRole('button', { name: 'Save' }).click();
+  await expect(brbf).toContainText('$15 left');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(SHOTS, 'planner-light.png'), fullPage: true });
+
+  // Home flags the wanted item closing this week
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Order deadlines' })).toBeVisible();
+  await expect(page.getByText('Before I Let Go')).toBeVisible();
+
+  // Event page lists what's open there
+  await page.goto('/#/events');
+  await page.getByText('Black Romance Book Fest').click();
+  await expect(page.getByRole('heading', { name: 'Available to pre-order (2)' })).toBeVisible();
+  await page.getByRole('region', { name: 'Available to pre-order' }).getByRole('link', { name: 'Planner' }).click();
+
+  // Deadline reminders: calendar file with alarms
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Deadline reminders' }).click();
+  const ics = readFileSync((await (await dl).path())!, 'utf8');
+  expect(ics).toContain('BEGIN:VALARM');
+  expect(ics).toContain('Before I Let Go');
+  expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+
+  // One tap "I ordered it": creates the book + an ordered pre-order picked up at BRBF
+  await page.getByRole('button', { name: 'I ordered Before I Let Go' }).click();
+  await expect(brbf).toContainText('$25 ordered');
+  await expect(brbf).toContainText('$15 left');
+  await items.getByRole('article', { name: 'Before I Let Go' }).getByRole('link', { name: 'Ordered' }).click();
+  await expect(page.getByRole('heading', { name: 'Before I Let Go' })).toBeVisible();
+  await expect(page.getByText('Pick up at Black Romance Book Fest')).toBeVisible();
+  await expect(page.getByText(/Author shop/).first()).toBeVisible();
+
+  // Author page shows what's available from them
+  await page.getByRole('link', { name: 'Kennedy Ryan' }).first().click();
+  await expect(page.getByRole('region', { name: 'Available at events' }).getByText('Reel')).toBeVisible();
+
+  // Offline: the planner still opens with its data
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 }).catch(() => {});
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 });
+  await context.setOffline(true);
+  await page.goto('/#/events/planner');
+  await expect(page.getByRole('heading', { name: 'Pre-order planner' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Reel' })).toBeVisible();
+  await context.setOffline(false);
+});

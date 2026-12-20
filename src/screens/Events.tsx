@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, endOfMonth, format, startOfMonth, subMonths } from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight, Download, FileUp, Link2, MapPin, Plus, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, FileUp, Link2, MapPin, Plus, ShoppingBag, Users } from 'lucide-react';
 import { db } from '../db/db';
 import type { BookEvent } from '../lib/types';
 import { prettyDate, prettyRange, todayISO } from '../lib/dates';
 import { draftFromLink, eventsToICS, parseICS, shareOrDownload } from '../lib/ics';
 import { Empty, Field, PageHeader, Segmented, Sheet } from '../components/ui';
 import { defaultSelection, eventPreorders, lineupRows } from '../lib/lineups';
+import { plannerSummary } from '../lib/offerings';
 
 type Tab = 'upcoming' | 'tbd' | 'past' | 'calendar';
 
@@ -51,6 +52,8 @@ export default function Events() {
   const authors = useLiveQuery(() => db.authors.toArray(), []) ?? [];
   const books = useLiveQuery(() => db.books.toArray(), []) ?? [];
   const preorders = useLiveQuery(() => db.preorders.toArray(), []) ?? [];
+  const offerings = useLiveQuery(() => db.offerings.toArray(), []) ?? [];
+  const planner = plannerSummary(offerings);
   const [tab, setTab] = useState<Tab>('upcoming');
   const [month, setMonth] = useState(new Date());
   const [linkOpen, setLinkOpen] = useState(false);
@@ -114,6 +117,23 @@ export default function Events() {
           <span className="block font-semibold">Lineups & overlaps</span>
           <span className="block truncate text-xs text-muted">
             {lineupStats.authors} authors · {lineupStats.overlaps} at 2+ events · {lineupStats.preorders} related pre-orders
+          </span>
+        </span>
+        <ChevronRight size={18} className="text-muted" />
+      </Link>
+      <Link to="/events/planner" className="card mx-4 mb-3 flex items-center gap-3 p-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><ShoppingBag size={20} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Pre-order planner</span>
+          <span className="block truncate text-xs text-muted">
+            {offerings.length ? (
+              <>
+                {planner.open} available
+                {planner.closingSoon > 0 && <span className="font-semibold text-ember"> · {planner.closingSoon} closing this week</span>}
+              </>
+            ) : (
+              'What you can order for your events: import a list'
+            )}
           </span>
         </span>
         <ChevronRight size={18} className="text-muted" />

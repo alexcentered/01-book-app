@@ -20,6 +20,7 @@ const ImportExport = lazy(() => import('./screens/ImportExport'));
 const Settings = lazy(() => import('./screens/Settings'));
 const Notes = lazy(() => import('./screens/Notes'));
 const Lineups = lazy(() => import('./screens/Lineups'));
+const Planner = lazy(() => import('./screens/Planner'));
 
 export default function App() {
   useTheme();
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="author/:id" element={<AuthorDetail />} />
           <Route path="events" element={<Events />} />
           <Route path="events/lineups" element={<Lineups />} />
+          <Route path="events/planner" element={<Planner />} />
           <Route path="event/new" element={<EventEdit />} />
           <Route path="event/:id" element={<EventDetail />} />
           <Route path="event/:id/edit" element={<EventEdit />} />

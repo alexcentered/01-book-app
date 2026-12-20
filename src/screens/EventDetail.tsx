@@ -12,6 +12,8 @@ import { eventsToICS, shareOrDownload } from '../lib/ics';
 import { authorNames, useAuthorsMap } from '../lib/hooks';
 import { Cover, Empty, Field, PageHeader, Segmented, Sheet, confirmDelete } from '../components/ui';
 import { Initials } from './Authors';
+import { AvailableHere } from './Planner';
+import { isOpen } from '../lib/offerings';
 
 export default function EventDetail() {
   const { id = '' } = useParams();
@@ -22,6 +24,7 @@ export default function EventDetail() {
   const copies = useLiveQuery(() => db.copies.toArray(), []) ?? [];
   const preorders = useLiveQuery(() => db.preorders.toArray(), []) ?? [];
   const allEvents = useLiveQuery(() => db.events.toArray(), []);
+  const offeringsHere = useLiveQuery(() => db.offerings.where('eventIds').equals(id).toArray(), [id]) ?? [];
   const [addAuthor, setAddAuthor] = useState(false);
   const [addBook, setAddBook] = useState(false);
 
@@ -107,6 +110,19 @@ export default function EventDetail() {
             </div>
           );
         })}
+      </section>
+
+      {/* Available to pre-order */}
+      <section className="card mx-4 mt-4 p-4" aria-label="Available to pre-order">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="section-title">Available to pre-order ({offeringsHere.filter((o) => isOpen(o) && o.interest !== 'skip').length})</h2>
+          <Link to={`/events/planner?e=${ev.id}`} className="text-sm font-semibold text-accent">Planner</Link>
+        </div>
+        {offeringsHere.length === 0 ? (
+          <p className="text-sm text-muted">Import what authors and booksellers are offering for this event in the planner.</p>
+        ) : (
+          <AvailableHere items={offeringsHere} link={`/events/planner?e=${ev.id}`} nameOf={(a) => authors.get(a)?.name ?? ''} tags={tags} />
+        )}
       </section>
 
       {/* Bring / buy */}

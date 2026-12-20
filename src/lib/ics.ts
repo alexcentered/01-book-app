@@ -1,4 +1,4 @@
-import type { BookEvent } from './types';
+import type { BookEvent, Offering } from './types';
 import { uid } from '../db/db';
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
@@ -30,6 +30,54 @@ export function eventsToICS(events: BookEvent[], authorName: (id: string) => str
     const desc = [lineup && `Authors: ${lineup}`, e.notes].filter(Boolean).join('\n');
     if (desc) lines.push(`DESCRIPTION:${esc(desc)}`);
     if (e.ticketUrl) lines.push(`URL:${e.ticketUrl}`);
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+/**
+ * Order-deadline reminders: one all-day event per orders-close date for items she wants (or might want)
+ * and hasn't ordered, with alerts 3 days and 1 day before.
+ */
+export function offeringsToICS(
+  items: Offering[],
+  authorName: (id: string) => string = () => '',
+  eventName: (id: string) => string = () => '',
+): string {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dog-Ear//Pre-order deadlines//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Pre-order deadlines'];
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const due = items.filter(
+    (o) => (o.interest === 'want' || o.interest === 'maybe') && !o.preorderId && o.status === 'available' && o.ordersClose && o.ordersClose.length >= 10,
+  );
+  const byDate = new Map<string, Offering[]>();
+  for (const o of due) byDate.set(o.ordersClose!, [...(byDate.get(o.ordersClose!) ?? []), o]);
+  for (const [date, list] of [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const first = list[0];
+    const by = first.authorIds.map(authorName).filter(Boolean).join(', ');
+    const summary =
+      list.length === 1 ? `Order by today: ${first.title}${by ? ` (${by})` : ''}` : `Order by today: ${list.length} pre-orders`;
+    const desc = list
+      .map((o) => {
+        const who = o.authorIds.map(authorName).filter(Boolean).join(', ');
+        const where = o.eventIds.map(eventName).filter(Boolean).join(', ');
+        const price = o.price != null ? ` · $${o.price.toFixed(2)}` : '';
+        return `${o.interest === 'maybe' ? '(maybe) ' : ''}${o.title}${who ? ` by ${who}` : ''}${o.edition ? ` · ${o.edition}` : ''}${price}${where ? ` · for ${where}` : ''}${o.orderUrl ? `\n  ${o.orderUrl}` : ''}`;
+      })
+      .join('\n');
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:deadline-${date}@dogear`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${ymd(date)}`,
+      `DTEND;VALUE=DATE:${ymd(addDays(date, 1))}`,
+      `SUMMARY:${esc(summary)}`,
+      `DESCRIPTION:${esc(desc)}`,
+    );
+    if (list.length === 1 && first.orderUrl) lines.push(`URL:${first.orderUrl}`);
+    for (const [trigger, label] of [['-P3D', 'in 3 days'], ['-P1D', 'tomorrow']] as const) {
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${trigger}`, `DESCRIPTION:${esc(`Pre-order deadline ${label}: ${summary.replace('Order by today: ', '')}`)}`, 'END:VALARM');
+    }
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');

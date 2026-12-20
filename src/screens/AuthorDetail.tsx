@@ -8,6 +8,9 @@ import type { Author, Book } from '../lib/types';
 import { prettyRange } from '../lib/dates';
 import { Cover, Empty, Field, PageHeader, Sheet, confirmDelete } from '../components/ui';
 import { Initials } from './Authors';
+import { AvailableHere } from './Planner';
+import { plannerLink } from '../lib/offerings';
+import { eventTags } from '../lib/lineups';
 
 /** Groups answer "what do I have from this author, what am I missing, what's coming". */
 function group(books: Book[], owned: Set<string>, pre: Set<string>) {
@@ -30,6 +33,8 @@ export default function AuthorDetail() {
   const author = useLiveQuery(() => db.authors.get(id), [id]);
   const books = useLiveQuery(() => db.books.where('authorIds').equals(id).toArray(), [id]) ?? [];
   const events = useLiveQuery(() => db.events.where('authorIds').equals(id).toArray(), [id]) ?? [];
+  const allEvents = useLiveQuery(() => db.events.toArray(), []) ?? [];
+  const offerings = useLiveQuery(() => db.offerings.where('authorIds').equals(id).toArray(), [id]) ?? [];
   const extra = useLiveQuery(async () => {
     const ids = (await db.books.where('authorIds').equals(id).toArray()).map((b) => b.id);
     const copies = await db.copies.where('bookId').anyOf(ids).toArray();
@@ -102,6 +107,18 @@ export default function AuthorDetail() {
           ))
         )}
       </section>
+
+      {offerings.length > 0 && (
+        <section className="card mx-4 mt-4 p-4" aria-label="Available at events">
+          <h2 className="section-title mb-2">Available at events</h2>
+          <AvailableHere
+            items={offerings}
+            link={plannerLink([...new Set(offerings.flatMap((o) => o.eventIds))], author.name)}
+            nameOf={(a) => (a === id ? author.name : '')}
+            tags={eventTags(allEvents)}
+          />
+        </section>
+      )}
 
       {editing && <AuthorEditSheet author={author} onClose={() => setEditing(false)} onDeleted={() => nav('/authors')} />}
     </div>

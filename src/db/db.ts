@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Author, Book, BookEvent, Copy, Note, Preorder, ReadThrough, Session, Setting } from '../lib/types';
+import type { Author, Book, BookEvent, Copy, Note, Offering, Preorder, ReadThrough, Session, Setting } from '../lib/types';
 
 export class BookAppDB extends Dexie {
   books!: EntityTable<Book, 'id'>;
@@ -10,6 +10,7 @@ export class BookAppDB extends Dexie {
   sessions!: EntityTable<Session, 'id'>;
   events!: EntityTable<BookEvent, 'id'>;
   notes!: EntityTable<Note, 'id'>;
+  offerings!: EntityTable<Offering, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor(name = 'dogear') {
@@ -35,6 +36,8 @@ export class BookAppDB extends Dexie {
         await tx.table('books').bulkPut(migrated.books);
         await tx.table('readThroughs').bulkPut(migrated.rts);
       });
+    // v3: what she could pre-order for events (the pre-order planner).
+    this.version(3).stores({ offerings: 'id, *eventIds, *authorIds, ordersClose, interest, status, bookId' });
   }
 }
 
@@ -49,6 +52,7 @@ export const TABLES = [
   'sessions',
   'events',
   'notes',
+  'offerings',
   'settings',
 ] as const;
 export type TableName = (typeof TABLES)[number];

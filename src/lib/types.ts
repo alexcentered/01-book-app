@@ -182,6 +182,36 @@ export interface Note {
   createdAt: number;
 }
 
+export type OfferingStatus = 'available' | 'sold-out' | 'closed';
+export type Interest = 'want' | 'maybe' | 'skip';
+
+/** Something she *could* pre-order for an event (an author's order form item, a bookseller title, a special edition). */
+export interface Offering {
+  id: ID;
+  title: string;
+  authorIds: ID[];
+  eventIds: ID[];
+  bookId?: ID; // linked when it matches a book in her catalog
+  isbn13?: string;
+  format?: Format;
+  edition?: string; // special edition, sprayed edges, exclusive cover…
+  signed?: boolean;
+  personalized?: boolean;
+  price?: number;
+  currency: string;
+  ordersOpen?: string; // yyyy-mm-dd
+  ordersClose?: string; // yyyy-mm-dd: the order deadline
+  releaseDate?: string;
+  orderUrl?: string;
+  seller?: string; // author shop, event bookseller, store
+  status: OfferingStatus;
+  interest?: Interest;
+  preorderId?: ID; // set once she orders it
+  notes?: string;
+  source: 'manual' | 'import';
+  createdAt: number;
+}
+
 export interface Setting {
   key: string;
   value: unknown;

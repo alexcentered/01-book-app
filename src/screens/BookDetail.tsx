@@ -33,6 +33,7 @@ export default function BookDetail() {
   const authors = useAuthorsMap();
   const copies = useLiveQuery(() => db.copies.where('bookId').equals(id).toArray(), [id]) ?? [];
   const preorders = useLiveQuery(() => db.preorders.where('bookId').equals(id).toArray(), [id]) ?? [];
+  const pickupEvents = useLiveQuery(() => db.events.toArray(), []) ?? [];
   const rts = useLiveQuery(() => db.readThroughs.where('bookId').equals(id).toArray(), [id]) ?? [];
   const sessions = useLiveQuery(() => db.sessions.where('bookId').equals(id).toArray(), [id]) ?? [];
   const notes = useLiveQuery(() => db.notes.where('bookId').equals(id).toArray(), [id]) ?? [];
@@ -218,6 +219,9 @@ export default function BookDetail() {
                 <div className="text-xs text-muted">
                   {[PREORDER_STATUS.find((s) => s.id === p.status)?.label, p.releaseDate && `releases ${prettyDate(p.releaseDate)} (${countdown(p.releaseDate)})`, p.price != null && `${p.currency} ${p.price.toFixed(2)}`, p.signed && 'signed', p.edition].filter(Boolean).join(' · ')}
                 </div>
+                {p.pickupEventId && (
+                  <div className="mt-0.5 text-xs font-semibold text-accent">Pick up at {pickupEvents.find((e) => e.id === p.pickupEventId)?.name ?? 'an event'}</div>
+                )}
               </div>
             </button>
           ))

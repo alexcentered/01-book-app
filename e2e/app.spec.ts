@@ -208,6 +208,8 @@ test('dark mode screenshots', async ({ browser }) => {
 
 test('pre-order planner: import, triage, budget, reminders, ordered, offline', async ({ page, context }, info) => {
   page.on('dialog', (d) => d.accept());
+  // This flow starts from an empty planner: keep the shipped catalog out of it.
+  await context.route(/catalog\/preorders-2027\.json/, (r) => r.fulfill({ status: 404, body: '' }));
   // Deadlines relative to today so the "closing soon" windows stay meaningful.
   const day = (n: number) => {
     const d = new Date();
@@ -315,4 +317,53 @@ test('pre-order planner: import, triage, budget, reminders, ordered, offline', a
   await expect(page.getByRole('heading', { name: 'Pre-order planner' })).toBeVisible();
   await expect(page.getByRole('article', { name: 'Reel' })).toBeVisible();
   await context.setOffline(false);
+});
+
+test('shipped 2027 order-form catalog: loads, filters, pages, merch orders', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Black Romance Book Fest')).toBeVisible();
+  await page.goto('/#/events');
+  await expect(page.getByRole('link', { name: /Pre-order planner/ })).toContainText(/2[0-9]{3} available/, { timeout: 20000 });
+  await page.getByRole('link', { name: /Pre-order planner/ }).click();
+
+  const filters = page.getByRole('region', { name: 'Filters' });
+  const items = page.getByRole('region', { name: 'Available items' });
+  await expect(filters.getByRole('button', { name: 'Books 1891' })).toBeVisible();
+  await expect(filters.getByRole('button', { name: 'Bundles 336' })).toBeVisible();
+  await expect(filters.getByRole('button', { name: 'Merch 233' })).toBeVisible();
+  // Thousands of items render a page at a time
+  await expect(items.getByRole('article')).toHaveCount(60);
+  await items.getByRole('button', { name: /Show more/ }).click();
+  await expect(items.getByRole('article')).toHaveCount(180);
+
+  // Same book at two events: one entry per event's order form, each with its own deadline
+  await page.getByLabel('Search items').fill('Between A Soul Tie');
+  await expect(items.getByRole('article', { name: 'Between A Soul Tie' })).toHaveCount(2);
+  await expect(items.getByText(/Order by Feb 21/)).toBeVisible();
+  await expect(items.getByText(/Order by Apr 12/)).toBeVisible();
+  // Seller "A.Blossom" is the BRBF lineup's "A. Blossom"
+  await filters.getByRole('button', { name: 'Author', exact: true }).click();
+  await expect(items.getByRole('heading', { name: /A\. Blossom/ })).toBeVisible();
+  await filters.getByRole('button', { name: 'Event', exact: true }).click();
+
+  // Books only hides merch; merch shows its price range and orders without creating a book
+  await page.getByLabel('Search items').fill('Leak it tshirt');
+  await expect(items.getByRole('article', { name: 'Leak it tshirt' })).toHaveCount(2);
+  await expect(items.getByText('$35').first()).toBeVisible();
+  await filters.getByRole('button', { name: 'Merch 233' }).click();
+  await expect(items.getByRole('article', { name: 'Leak it tshirt' })).toHaveCount(0);
+  await filters.getByRole('button', { name: 'Merch 233' }).click();
+  await items.getByRole('button', { name: 'I ordered Leak it tshirt' }).first().click();
+  await expect(items.getByRole('button', { name: 'Ordered: Leak it tshirt' })).toBeVisible();
+  await expect(page.getByTestId('budget-LBH')).toContainText('$35 ordered');
+  await page.getByLabel('Search items').fill('');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(SHOTS, 'planner-catalog-light.png') });
+  await page.goto('/#/library');
+  await expect(page.getByText(/0 of 0 books|No books yet|Your shelves are empty/).first()).toBeVisible();
+
+  // Event and author pages show what's open there
+  await page.goto('/#/events');
+  await page.getByText('Black Romance Book Fest').click();
+  await expect(page.getByRole('heading', { name: /Available to pre-order \(1[0-9]{3}\)/ })).toBeVisible();
 });

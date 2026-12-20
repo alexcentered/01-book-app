@@ -48,7 +48,7 @@ export function offeringsToICS(
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//01-book-app//Pre-order deadlines//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Pre-order deadlines'];
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const due = items.filter(
-    (o) => (o.interest === 'want' || o.interest === 'maybe') && !o.preorderId && o.status === 'available' && o.ordersClose && o.ordersClose.length >= 10,
+    (o) => (o.interest === 'want' || o.interest === 'maybe') && !o.preorderId && !o.orderedAt && o.status === 'available' && o.ordersClose && o.ordersClose.length >= 10,
   );
   const byDate = new Map<string, Offering[]>();
   for (const o of due) byDate.set(o.ordersClose!, [...(byDate.get(o.ordersClose!) ?? []), o]);

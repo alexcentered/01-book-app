@@ -186,6 +186,8 @@ export type OfferingStatus = 'available' | 'sold-out' | 'closed';
 export type Interest = 'want' | 'maybe' | 'skip';
 
 /** Something she *could* pre-order for an event (an author's order form item, a bookseller title, a special edition). */
+export type OfferingKind = 'book' | 'bundle' | 'merch';
+
 export interface Offering {
   id: ID;
   title: string;
@@ -206,9 +208,13 @@ export interface Offering {
   seller?: string; // author shop, event bookseller, store
   status: OfferingStatus;
   interest?: Interest;
-  preorderId?: ID; // set once she orders it
+  preorderId?: ID; // set once she orders a book (links to its pre-order)
+  orderedAt?: number; // set once she orders a bundle or merch (no book record)
+  kind?: OfferingKind; // undefined = book
+  priceMax?: number; // top of the range when options cost different amounts
+  sourceId?: string; // stable id from an order-form catalog, for re-imports
   notes?: string;
-  source: 'manual' | 'import';
+  source: 'manual' | 'import' | 'catalog';
   createdAt: number;
 }
 

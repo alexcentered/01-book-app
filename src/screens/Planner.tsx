@@ -15,6 +15,7 @@ import {
   groupOfferings,
   guessOfferingMapping,
   isOpen,
+  isOrdered,
   parseOfferingRows,
   rowsFromJSON,
   sortOfferings,
@@ -26,11 +27,19 @@ import {
 } from '../lib/offerings';
 import { offeringsToICS, shareOrDownload } from '../lib/ics';
 import { parseCSV } from '../io/adapters';
+import { catalogFromCSV, catalogFromJSON, isCatalogCSV, isCatalogJSON } from '../io/catalog';
 import { FORMATS } from '../lib/labels';
-import type { Book, BookEvent, Interest, Offering } from '../lib/types';
+import type { Book, BookEvent, Interest, Offering, OfferingKind } from '../lib/types';
 import { Cover, Empty, Field, PageHeader, Segmented, Sheet, Toggle, confirmDelete } from '../components/ui';
 
 const money = (n: number) => `$${n.toFixed(n % 1 ? 2 : 0)}`;
+const priceText = (o: Pick<Offering, 'price' | 'priceMax'>) => (o.price == null ? '' : o.priceMax ? `${money(o.price)}–${money(o.priceMax)}` : money(o.price));
+const KINDS: { id: OfferingKind; label: string }[] = [
+  { id: 'book', label: 'Books' },
+  { id: 'bundle', label: 'Bundles' },
+  { id: 'merch', label: 'Merch' },
+];
+const PAGE = 60;
 const INTERESTS: { id: InterestFilter; label: string }[] = [
   { id: 'want', label: 'Want' },
   { id: 'maybe', label: 'Maybe' },
@@ -56,6 +65,8 @@ export default function Planner() {
   const [signedOnly, setSignedOnly] = useState(false);
   const [hideOwned, setHideOwned] = useState(false);
   const [hideOrdered, setHideOrdered] = useState(false);
+  const [kinds, setKinds] = useState<OfferingKind[]>(['book', 'bundle', 'merch']);
+  const [limit, setLimit] = useState(PAGE);
   const [q, setQ] = useState('');
   const [groupBy, setGroupBy] = useState<GroupBy>('event');
   const [sortBy, setSortBy] = useState<SortBy>('deadline');
@@ -83,11 +94,13 @@ export default function Planner() {
   const shown = useMemo(() => {
     const f = filterOfferings(
       atChosen,
-      { interest, openOnly, closesWithinDays: win === 'any' ? undefined : Number(win), signedOnly, hideOwned, hideOrdered, query: q },
+      { interest, openOnly, closesWithinDays: win === 'any' ? undefined : Number(win), signedOnly, hideOwned, hideOrdered, query: q, kinds },
       { nameOf, ownedBookIds: owned },
     );
     return sortOfferings(f, sortBy, nameOf);
-  }, [atChosen, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, sortBy, authors, owned]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [atChosen, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, kinds, sortBy, authors, owned]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back to the first page when she changes what's shown (not on every data refresh).
+  useEffect(() => setLimit(PAGE), [selected, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, kinds, sortBy, groupBy]);
   const groups = useMemo(
     () => groupOfferings(shown, groupBy, { nameOf, events: all, eventOrder: chosenIds }),
     [shown, groupBy, all, chosenIds, authors], // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,8 +108,8 @@ export default function Planner() {
   const money$ = useMemo(() => budget(atChosen, preorders, chosenIds, caps), [atChosen, preorders, chosenIds, caps]);
   // Budget rows only for events with something planned, ordered or capped.
   const active = (l: (typeof money$.lines)[number]) => l.want + l.maybe + l.ordered > 0 || l.cap != null || atChosen.some((o) => o.eventIds.includes(l.eventId));
-  const openCount = atChosen.filter((o) => isOpen(o) && !o.preorderId).length;
-  const soonCount = atChosen.filter((o) => isOpen(o) && !o.preorderId && o.interest !== 'skip' && (daysUntil(o.ordersClose) ?? 99) <= 7).length;
+  const openCount = atChosen.filter((o) => isOpen(o) && !isOrdered(o)).length;
+  const soonCount = atChosen.filter((o) => isOpen(o) && !isOrdered(o) && o.interest !== 'skip' && (daysUntil(o.ordersClose) ?? 99) <= 7).length;
 
   if (!events || !selected) return null;
 
@@ -166,6 +179,17 @@ export default function Planner() {
       {/* Filters */}
       <section className="mt-4 space-y-2 px-4" aria-label="Filters">
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          {KINDS.map((k) => {
+            const on = kinds.includes(k.id);
+            const n = atChosen.filter((o) => (o.kind ?? 'book') === k.id).length;
+            return (
+              <button key={k.id} className={on ? 'chip-on' : 'chip'} aria-pressed={on} onClick={() => setKinds(on ? kinds.filter((x) => x !== k.id) : [...kinds, k.id])}>
+                {k.label} {n}
+              </button>
+            );
+          })}
+        </div>
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
           {INTERESTS.map((i) => {
             const on = interest.includes(i.id);
             const n = atChosen.filter((o) => (o.interest ?? 'untriaged') === i.id).length;
@@ -226,13 +250,13 @@ export default function Planner() {
         ) : shown.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">Nothing matches these filters.</p>
         ) : (
-          groups.map((g) => (
+          paginate(groups, limit).map((g) => (
             <div key={g.key} className="mt-3">
               {groupBy !== 'none' && (
                 <h2 className="section-title mb-1 flex items-baseline gap-2">
                   {groupBy === 'event' && tags.get(g.key) && <span className="chip px-2 py-0 text-[11px] font-bold">{tags.get(g.key)}</span>}
                   <span className="min-w-0 flex-1 truncate">{g.label}</span>
-                  <span className="text-sm font-normal text-muted">{g.items.length}</span>
+                  <span className="text-sm font-normal text-muted">{g.total}</span>
                 </h2>
               )}
               {g.items.map((o) => (
@@ -250,6 +274,11 @@ export default function Planner() {
               ))}
             </div>
           ))
+        )}
+        {shownRows(groups) > limit && (
+          <button className="btn-ghost mt-4 w-full" onClick={() => setLimit(limit + PAGE * 2)}>
+            Show more ({shownRows(groups) - limit} left)
+          </button>
         )}
       </section>
 
@@ -379,10 +408,10 @@ export function OfferingRow({
         <button className="min-w-0 flex-1 text-left" onClick={onEdit} aria-label={`Edit ${o.title}`}>
           <div className="flex items-baseline gap-2">
             <span className="min-w-0 flex-1 truncate font-semibold">{o.title}</span>
-            {o.price != null && <span className="shrink-0 font-semibold">{money(o.price)}</span>}
+            {o.price != null && <span className="shrink-0 font-semibold">{priceText(o)}</span>}
           </div>
           <div className="truncate text-xs text-muted">
-            {[!hideAuthor && by, o.edition, o.signed && !/\bsigned\b/i.test(o.edition ?? '') && 'Signed', o.personalized && !/personali[sz]ed/i.test(o.edition ?? '') && 'Personalized', o.seller].filter(Boolean).join(' · ')}
+            {[!hideAuthor && by, o.kind === 'bundle' ? 'Bundle' : o.kind === 'merch' ? 'Merch' : FORMATS.find((f) => f.id === o.format)?.label, o.edition, o.signed && !/\bsigned\b/i.test(o.edition ?? '') && 'Signed', o.personalized && !/personali[sz]ed/i.test(o.edition ?? '') && 'Personalized', o.seller].filter(Boolean).join(' · ')}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
             {o.eventIds.map((id) => (
@@ -420,6 +449,10 @@ export function OfferingRow({
           <Link to={`/book/${o.bookId}`} className="chip border-sage px-2.5 text-sage">
             <PackageCheck size={12} /> Ordered
           </Link>
+        ) : o.orderedAt ? (
+          <button className="chip border-sage px-2.5 text-sage" onClick={onEdit} aria-label={`Ordered: ${o.title}`}>
+            <PackageCheck size={12} /> Ordered
+          </button>
         ) : (
           onOrdered && !closed && (
             <button className="chip px-2.5" onClick={onOrdered} aria-label={`I ordered ${o.title}`}>
@@ -515,7 +548,7 @@ export function OfferingSheet({ open, offering, defaultEventIds, events, onClose
       <div className="mt-3">
         <Field label="Notes"><textarea className="input" value={o.notes ?? ''} onChange={(e) => set({ notes: e.target.value || undefined })} /></Field>
       </div>
-      {offering?.preorderId && (
+      {(offering?.preorderId || offering?.orderedAt) && (
         <button className="btn-ghost w-full" onClick={async () => { await unmarkOrdered(offering); onClose(); }}>
           <Undo2 size={16} /> Not ordered after all
         </button>
@@ -529,6 +562,7 @@ interface Pending {
   headers: string[];
   rows: Record<string, string>[];
   mapping: OfferingMapping;
+  catalog?: OfferingDraft[]; // an event order-form catalog: no column matching needed
 }
 
 /** CSV / TSV / JSON (or pasted spreadsheet rows) to items, with a column check and preview. */
@@ -547,7 +581,9 @@ function ImportOfferingsSheet({ open, events, defaultEventIds, onClose }: { open
     let rows: Record<string, string>[];
     if (t.startsWith('[') || t.startsWith('{')) {
       try {
-        ({ headers, rows } = rowsFromJSON(JSON.parse(t)));
+        const parsed = JSON.parse(t);
+        if (isCatalogJSON(parsed)) return setPending({ name, headers: [], rows: [], mapping: {}, catalog: catalogFromJSON(parsed, events) });
+        ({ headers, rows } = rowsFromJSON(parsed));
       } catch {
         return alert('That JSON could not be read.');
       }
@@ -555,14 +591,15 @@ function ImportOfferingsSheet({ open, events, defaultEventIds, onClose }: { open
       ({ headers, rows } = parseCSV(t));
     }
     if (!rows.length) return alert('No rows found.');
+    if (isCatalogCSV(headers)) return setPending({ name, headers, rows, mapping: {}, catalog: catalogFromCSV(rows, events) });
     setPending({ name, headers, rows, mapping: guessOfferingMapping(headers) });
   };
 
-  const drafts: OfferingDraft[] = pending ? parseOfferingRows(pending.rows, pending.mapping, { events, defaultEventIds: eventIds }) : [];
+  const drafts: OfferingDraft[] = pending?.catalog ?? (pending ? parseOfferingRows(pending.rows, pending.mapping, { events, defaultEventIds: eventIds }) : []);
   const unplaced = drafts.filter((d) => !d.eventIds.length).length;
 
   const commit = async () => {
-    const { added, updated } = await saveOfferingDrafts(drafts.filter((d) => d.eventIds.length));
+    const { added, updated } = await saveOfferingDrafts(drafts.filter((d) => d.eventIds.length), pending?.catalog ? 'catalog' : 'import');
     setResult(`Imported: ${added} new, ${updated} updated`);
     setPending(null);
   };
@@ -576,7 +613,7 @@ function ImportOfferingsSheet({ open, events, defaultEventIds, onClose }: { open
         pending ? (
           <div className="flex gap-2">
             <button className="btn-ghost" onClick={() => setPending(null)}>Back</button>
-            <button className="btn-primary flex-1" disabled={!drafts.length || !pending.mapping.title || unplaced === drafts.length} onClick={commit}>
+            <button className="btn-primary flex-1" disabled={!drafts.length || !(pending.catalog || pending.mapping.title) || unplaced === drafts.length} onClick={commit}>
               Import {drafts.length - unplaced} items
             </button>
           </div>
@@ -619,6 +656,10 @@ function ImportOfferingsSheet({ open, events, defaultEventIds, onClose }: { open
         </>
       ) : (
         <>
+          {pending.catalog ? (
+            <CatalogSummary name={pending.name} drafts={pending.catalog} events={events} />
+          ) : (
+          <>
           <p className="mb-2 text-sm font-semibold">Match the columns · {pending.name}</p>
           {OFFERING_FIELDS.map((f) => (
             <div key={f.id} className="mb-1.5 flex items-center gap-2">
@@ -634,6 +675,8 @@ function ImportOfferingsSheet({ open, events, defaultEventIds, onClose }: { open
               </select>
             </div>
           ))}
+          </>
+          )}
           <p className="mt-3 text-sm">
             <span className="font-semibold">{drafts.length} items</span>
             {unplaced > 0 && <span className="text-ember"> · {unplaced} with no event (pick one above)</span>}
@@ -674,12 +717,49 @@ export function AvailableHere({ items, link, nameOf, tags }: { items: Offering[]
               </span>
             </span>
             {o.interest && <span className="chip px-2 py-0 text-[10px]">{o.interest}</span>}
-            {o.price != null && <span className="font-semibold">{money(o.price)}</span>}
+            {o.price != null && <span className="font-semibold">{priceText(o)}</span>}
             {o.ordersClose && <span className={`text-xs ${(daysUntil(o.ordersClose) ?? 99) <= 7 ? 'font-semibold text-ember' : 'text-muted'}`}>{countdown(o.ordersClose)}</span>}
           </Link>
         ))
       )}
       {open.length > 5 && <Link to={link} className="mt-1 block text-sm font-semibold text-accent">All {open.length} in the planner</Link>}
     </>
+  );
+}
+
+/** Total rows across groups (an item at two events counts in each). */
+const shownRows = (groups: { items: Offering[] }[]) => groups.reduce((n, g) => n + g.items.length, 0);
+
+/** Renders at most `limit` rows across groups, so thousands of items stay fast on a phone. */
+function paginate<G extends { items: Offering[] }>(groups: G[], limit: number): (G & { total: number })[] {
+  const out: (G & { total: number })[] = [];
+  let left = limit;
+  for (const g of groups) {
+    if (left <= 0) break;
+    out.push({ ...g, total: g.items.length, items: g.items.slice(0, left) });
+    left -= g.items.length;
+  }
+  return out;
+}
+
+function CatalogSummary({ name, drafts, events }: { name: string; drafts: OfferingDraft[]; events: BookEvent[] }) {
+  const sellers = new Set(drafts.map((d) => d.seller)).size;
+  const byEvent = events.map((e) => ({ e, n: drafts.filter((d) => d.eventIds.includes(e.id)).length })).filter((x) => x.n);
+  const unmatched = [...new Set(drafts.filter((d) => !d.eventIds.length).map((d) => d.eventText))];
+  const count = (k: string) => drafts.filter((d) => (d.kind ?? 'book') === k).length;
+  return (
+    <div className="text-sm">
+      <p className="font-semibold">Event order-form catalog · {name}</p>
+      <p className="mt-1 text-muted">
+        {drafts.length} items from {sellers} sellers: {count('book')} books, {count('bundle')} bundles, {count('merch')} merch.
+      </p>
+      <ul className="mt-2 space-y-1">
+        {byEvent.map(({ e, n }) => (
+          <li key={e.id} className="flex justify-between"><span className="truncate">{e.name}</span><span className="font-semibold">{n}</span></li>
+        ))}
+      </ul>
+      {unmatched.length > 0 && <p className="mt-2 text-ember">Not in your events (skipped): {unmatched.join(', ')}. Add the event first to include them.</p>}
+      <p className="mt-2 text-xs text-muted">Items you already marked Want, Maybe or Skip, or ordered, keep those marks.</p>
+    </div>
   );
 }

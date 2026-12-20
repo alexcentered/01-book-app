@@ -30,7 +30,7 @@ export default function Home() {
 
   const byId = new Map(books.map((b) => [b.id, b]));
   const closingSoon = offerings
-    .filter((o) => (o.interest === 'want' || o.interest === 'maybe') && !o.preorderId && isOpen(o) && (daysUntil(o.ordersClose) ?? 99) <= 7)
+    .filter((o) => (o.interest === 'want' || o.interest === 'maybe') && !o.preorderId && !o.orderedAt && isOpen(o) && (daysUntil(o.ordersClose) ?? 99) <= 7)
     .sort((a, b) => (a.ordersClose ?? '').localeCompare(b.ordersClose ?? ''));
   const reading = books.filter((b) => b.shelf === 'reading').sort((a, b) => b.updatedAt - a.updatedAt);
   const upNext = books.filter((b) => b.shelf === 'up-next').sort((a, b) => (a.upNextOrder ?? 0) - (b.upNextOrder ?? 0));

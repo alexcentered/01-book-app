@@ -1,4 +1,4 @@
-import type { Book, BookEvent, Interest, Offering, OfferingStatus, Preorder } from './types';
+import type { Book, BookEvent, Interest, Offering, OfferingKind, OfferingStatus, Preorder } from './types';
 import { daysUntil, toISODate } from './dates';
 import { parseIsbn } from './isbn';
 import { eventTags, sortEvents } from './lineups';
@@ -18,6 +18,7 @@ export interface OfferingFilter {
   signedOnly?: boolean;
   hideOwned?: boolean;
   hideOrdered?: boolean;
+  kinds?: OfferingKind[]; // empty/undefined = all
   query?: string; // title, author, seller, edition
 }
 
@@ -27,7 +28,7 @@ export interface OfferingCtx {
   ownedBookIds?: Set<string>;
 }
 
-export const isOrdered = (o: Offering) => !!o.preorderId;
+export const isOrdered = (o: Pick<Offering, 'preorderId' | 'orderedAt'>) => !!o.preorderId || !!o.orderedAt;
 
 export function isOpen(o: Offering, today = new Date()): boolean {
   if (o.status !== 'available') return false;
@@ -45,6 +46,7 @@ export function filterOfferings(items: Offering[], f: OfferingFilter, ctx: Offer
       const d = daysUntil(o.ordersClose, ctx.today);
       if (d == null || d < 0 || d > f.closesWithinDays) return false;
     }
+    if (f.kinds?.length && !f.kinds.includes(o.kind ?? 'book')) return false;
     if (f.signedOnly && !o.signed) return false;
     if (f.hideOrdered && isOrdered(o)) return false;
     if (f.hideOwned && o.bookId && ctx.ownedBookIds?.has(o.bookId)) return false;
@@ -140,6 +142,7 @@ export interface BudgetLine {
 
 const priceOf = (x: { price?: number }) => (typeof x.price === 'number' && Number.isFinite(x.price) ? x.price : 0);
 const liveOrder = (p: Preorder) => p.status !== 'cancelled';
+const orderedNoRecord = (o: Offering) => !!o.orderedAt && !o.preorderId;
 
 /**
  * Per event: planned (want / maybe, not yet ordered) and ordered (pre-orders picked up at that event).
@@ -156,14 +159,18 @@ export function budget(
     const here = items.filter((o) => o.eventIds.includes(eventId));
     const want = here.filter((o) => planned(o, 'want')).reduce((s, o) => s + priceOf(o), 0);
     const maybe = here.filter((o) => planned(o, 'maybe')).reduce((s, o) => s + priceOf(o), 0);
-    const ordered = preorders.filter((p) => p.pickupEventId === eventId && liveOrder(p)).reduce((s, p) => s + priceOf(p), 0);
+    const ordered =
+      preorders.filter((p) => p.pickupEventId === eventId && liveOrder(p)).reduce((s, p) => s + priceOf(p), 0) +
+      here.filter(orderedNoRecord).reduce((s, o) => s + priceOf(o), 0);
     const cap = caps[eventId];
     return { eventId, want, maybe, ordered, cap, remaining: cap != null ? cap - ordered - want : undefined };
   });
   const sel = items.filter((o) => o.eventIds.some((e) => eventIds.includes(e)));
   const want = sel.filter((o) => planned(o, 'want')).reduce((s, o) => s + priceOf(o), 0);
   const maybe = sel.filter((o) => planned(o, 'maybe')).reduce((s, o) => s + priceOf(o), 0);
-  const ordered = preorders.filter((p) => p.pickupEventId && eventIds.includes(p.pickupEventId) && liveOrder(p)).reduce((s, p) => s + priceOf(p), 0);
+  const ordered =
+    preorders.filter((p) => p.pickupEventId && eventIds.includes(p.pickupEventId) && liveOrder(p)).reduce((s, p) => s + priceOf(p), 0) +
+    sel.filter(orderedNoRecord).reduce((s, o) => s + priceOf(o), 0);
   const capVals = eventIds.map((e) => caps[e]).filter((c): c is number => c != null);
   const cap = capVals.length ? capVals.reduce((a, b) => a + b, 0) : undefined;
   return { lines, total: { want, maybe, ordered, cap, remaining: cap != null ? cap - ordered - want : undefined } };
@@ -182,14 +189,22 @@ export const normTitle = (t: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** Indexes her books once, for matching many items (ISBN, else same title and a shared author). */
+export function bookMatcher(books: Book[]) {
+  const byIsbn = new Map(books.filter((b) => b.isbn13).map((b) => [b.isbn13!, b]));
+  const byTitle = new Map<string, Book[]>();
+  for (const b of books) {
+    const t = normTitle(b.title);
+    byTitle.set(t, [...(byTitle.get(t) ?? []), b]);
+  }
+  return (o: Pick<Offering, 'title' | 'authorIds' | 'isbn13'>): Book | undefined =>
+    (o.isbn13 ? byIsbn.get(o.isbn13) : undefined) ??
+    byTitle.get(normTitle(o.title))?.find((b) => !o.authorIds.length || !b.authorIds.length || b.authorIds.some((a) => o.authorIds.includes(a)));
+}
+
 /** The book in her catalog this item is (ISBN, else same title and a shared author). */
 export function matchBook(o: Pick<Offering, 'title' | 'authorIds' | 'isbn13'>, books: Book[]): Book | undefined {
-  if (o.isbn13) {
-    const hit = books.find((b) => b.isbn13 === o.isbn13);
-    if (hit) return hit;
-  }
-  const t = normTitle(o.title);
-  return books.find((b) => normTitle(b.title) === t && (!o.authorIds.length || !b.authorIds.length || b.authorIds.some((a) => o.authorIds.includes(a))));
+  return bookMatcher(books)(o);
 }
 
 /** Identity for de-duplicating re-imports: same title, authors and events. */
@@ -296,6 +311,9 @@ export interface OfferingDraft {
   seller?: string;
   status: OfferingStatus;
   notes?: string;
+  kind?: OfferingKind;
+  priceMax?: number;
+  sourceId?: string;
 }
 
 /** Rows from CSV/TSV, or a JSON array of objects, normalized to string cells. */

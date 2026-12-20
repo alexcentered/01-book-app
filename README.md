@@ -1,4 +1,4 @@
-# Dog-Ear
+# 01-book-app
 
 A cozy, offline-first reading app for one very serious reader. It installs on an iPhone home screen as a web app (PWA). No account, no App Store, no tracking.
 
@@ -22,7 +22,7 @@ It brings together what the popular book apps do (Goodreads, StoryGraph, Fable, 
 - **Events**: full create/edit/delete, a TBD-date state, status (interested, going, attended), the author lineup, and **books to bring or buy**, which automatically suggests books she owns by the lineup authors. Also a month calendar, `.ics` export to her calendar, `.ics` import, and paste-a-link capture.
 - **Stats and recap**: a yearly goal, reading streak, time per reading mode, books per month, ratings, formats, sources, top authors, tropes and moods, plus a shareable year recap.
 - **Connections map**: a force graph of books, authors and events.
-- **Import**: Goodreads CSV, StoryGraph CSV, Libby timeline (CSV or JSON), Dog-Ear backups, or any CSV through a column mapper (Hardcover, Fable, Bookly, Libib, spreadsheets). A merge preview shows new, updated and conflicting books before anything is written, and the last import can be undone.
+- **Import**: Goodreads CSV, StoryGraph CSV, Libby timeline (CSV or JSON), 01-book-app backups, or any CSV through a column mapper (Hardcover, Fable, Bookly, Libib, spreadsheets). A merge preview shows new, updated and conflicting books before anything is written, and the last import can be undone.
 - **Export**: a full backup (JSON, including custom covers), Goodreads-format CSV (importable by StoryGraph, Hardcover, Fable and others), StoryGraph-format CSV, and events as `.ics`.
 - Auto light/dark theme, works offline, and data stays on the device.
 

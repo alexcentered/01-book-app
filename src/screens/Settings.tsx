@@ -36,7 +36,7 @@ export default function Settings() {
 
         {!standalone && (
           <section className="card p-4">
-            <h2 className="section-title mb-2">Put Dog-Ear on your home screen</h2>
+            <h2 className="section-title mb-2">Put 01-book-app on your home screen</h2>
             <ol className="space-y-2 text-sm">
               <li className="flex items-center gap-2"><span className="chip">1</span> Open this page in <b>Safari</b></li>
               <li className="flex items-center gap-2"><span className="chip">2</span> Tap <Share size={16} className="text-accent" /> <b>Share</b></li>
@@ -52,7 +52,7 @@ export default function Settings() {
           <button className="btn-ghost w-full" onClick={async () => setPersisted((await navigator.storage?.persist?.()) ?? false)}>
             Check storage protection
           </button>
-          {persisted != null && <p className="mt-2 text-sm">{persisted ? 'Protected: the browser will not clear your library.' : 'Not guaranteed yet. Add Dog-Ear to your home screen, and back up regularly.'}</p>}
+          {persisted != null && <p className="mt-2 text-sm">{persisted ? 'Protected: the browser will not clear your library.' : 'Not guaranteed yet. Add 01-book-app to your home screen, and back up regularly.'}</p>}
         </section>
 
         <section className="card p-4">
@@ -72,7 +72,7 @@ export default function Settings() {
             <Trash2 size={16} /> Erase all data
           </button>
         </section>
-        <p className="pb-4 text-center text-xs text-muted">Dog-Ear · book data from Google Books and Open Library</p>
+        <p className="pb-4 text-center text-xs text-muted">01-book-app · book data from Google Books and Open Library</p>
       </div>
     </div>
   );

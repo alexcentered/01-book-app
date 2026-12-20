@@ -13,8 +13,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Dog-Ear',
-        short_name: 'Dog-Ear',
+        name: '01-book-app',
+        short_name: '01-book-app',
         description: 'Your books, authors, events and reading life in one place.',
         theme_color: '#F4EDE2',
         background_color: '#F4EDE2',

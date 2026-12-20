@@ -11,13 +11,13 @@ import { exportBackup, isBackup, restoreBackup, toGoodreadsCSV, toStoryGraphCSV 
 import type { ImportRecord, ImportSource } from '../io/types';
 import { PageHeader, Sheet, Toggle } from '../components/ui';
 
-const SOURCE_NAME: Record<ImportSource, string> = { goodreads: 'Goodreads', storygraph: 'StoryGraph', libby: 'Libby timeline', generic: 'Spreadsheet / other app', native: 'Dog-Ear backup' };
+const SOURCE_NAME: Record<ImportSource, string> = { goodreads: 'Goodreads', storygraph: 'StoryGraph', libby: 'Libby timeline', generic: 'Spreadsheet / other app', native: '01-book-app backup' };
 
 const GUIDES: { name: string; how: string }[] = [
   { name: 'Goodreads', how: 'Website → My Books → Import and export → Export Library. Download the CSV when it is ready.' },
   { name: 'StoryGraph', how: 'Profile icon → Manage Account → Export StoryGraph Library. Download the CSV.' },
   { name: 'Libby', how: 'Shelf → Timeline → Actions → Export Timeline → choose CSV (or JSON). Only returned loans are included.' },
-  { name: 'Hardcover, Fable, Bookly, Libib, Bookshelf', how: 'Use the app\'s CSV export if it has one, or export your Goodreads library there first. Dog-Ear guesses the columns, and you confirm them.' },
+  { name: 'Hardcover, Fable, Bookly, Libib, Bookshelf', how: 'Use the app\'s CSV export if it has one, or export your Goodreads library there first. 01-book-app guesses the columns, and you confirm them.' },
   { name: 'Kindle, Audible, Spotify, Apple Books', how: 'These don\'t offer a reading-history export. Add the books by search, then mark the copy as Kindle, Audible or Spotify. If Kindle syncs to Goodreads, import the Goodreads CSV.' },
 ];
 
@@ -94,12 +94,12 @@ export default function ImportExport() {
 
   const backup = async () => {
     const data = await exportBackup();
-    await shareOrDownload(`dog-ear-backup-${todayISO()}.json`, JSON.stringify(data), 'application/json');
+    await shareOrDownload(`01-book-app-backup-${todayISO()}.json`, JSON.stringify(data), 'application/json');
     await setSetting('lastBackupAt', new Date().toISOString());
   };
   const exportCsv = async (kind: 'goodreads' | 'storygraph') => {
     const { csv, skipped } = kind === 'goodreads' ? await toGoodreadsCSV() : await toStoryGraphCSV();
-    await shareOrDownload(`dog-ear-${kind}-${todayISO()}.csv`, csv, 'text/csv');
+    await shareOrDownload(`01-book-app-${kind}-${todayISO()}.csv`, csv, 'text/csv');
     if (skipped) setDone(`${skipped} unshelved book${skipped === 1 ? ' was' : 's were'} left out (give them a shelf to include them).`);
   };
   const exportEvents = async () => {
@@ -118,7 +118,7 @@ export default function ImportExport() {
 
         <section className="card p-4">
           <h2 className="section-title mb-1">Import</h2>
-          <p className="mb-3 text-sm text-muted">Goodreads, StoryGraph, Libby, Dog-Ear backups, or any CSV. Nothing you already have is overwritten unless you choose to.</p>
+          <p className="mb-3 text-sm text-muted">Goodreads, StoryGraph, Libby, 01-book-app backups, or any CSV. Nothing you already have is overwritten unless you choose to.</p>
           <label className="btn-primary w-full cursor-pointer">
             {busy ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />} Choose a file
             <input type="file" accept=".csv,.json,text/csv,application/json" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
@@ -173,7 +173,7 @@ export default function ImportExport() {
             </button>
           }
         >
-          <p className="mb-3 text-sm text-muted">Tell Dog-Ear which column holds what. We guessed where we could.</p>
+          <p className="mb-3 text-sm text-muted">Tell 01-book-app which column holds what. We guessed where we could.</p>
           {TARGET_FIELDS.map((f) => (
             <div key={f.id} className="mb-2 flex items-center gap-2">
               <span className="w-32 shrink-0 text-sm font-semibold">{f.label}{f.id === 'title' ? ' *' : ''}</span>

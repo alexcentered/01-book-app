@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Author, Book, BookEvent, Copy, Note, Preorder, ReadThrough, Session, Setting } from '../lib/types';
 
-export class DogEarDB extends Dexie {
+export class BookAppDB extends Dexie {
   books!: EntityTable<Book, 'id'>;
   authors!: EntityTable<Author, 'id'>;
   copies!: EntityTable<Copy, 'id'>;
@@ -38,7 +38,7 @@ export class DogEarDB extends Dexie {
   }
 }
 
-export const db = new DogEarDB();
+export const db = new BookAppDB();
 
 export const TABLES = [
   'books',

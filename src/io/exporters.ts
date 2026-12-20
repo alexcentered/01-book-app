@@ -5,7 +5,7 @@ import { formatLabel } from '../lib/labels';
 
 // ---------- Native backup (full fidelity) ----------
 
-export const BACKUP_FORMAT = 'dog-ear-backup';
+export const BACKUP_FORMAT = '01-book-app-backup';
 const TRANSIENT_SETTINGS = new Set(['activeSession', 'lastImportUndo']);
 
 export async function blobToDataURL(blob: Blob): Promise<string> {
@@ -25,7 +25,7 @@ export function dataURLToBlob(url: string): Blob {
 }
 
 export interface Backup {
-  format: typeof BACKUP_FORMAT;
+  format: typeof BACKUP_FORMAT | 'dog-ear-backup';
   version: 1;
   exportedAt: string;
   data: Record<TableName, unknown[]>;
@@ -47,7 +47,7 @@ export async function exportBackup(): Promise<Backup> {
 }
 
 export function isBackup(json: unknown): json is Backup {
-  return !!json && typeof json === 'object' && (json as Backup).format === BACKUP_FORMAT;
+  return !!json && typeof json === 'object' && ((json as Backup).format === BACKUP_FORMAT || (json as Backup).format === 'dog-ear-backup');
 }
 
 /** Replace everything with the backup's contents (a restore). */

@@ -12,7 +12,7 @@ function addDays(iso: string, n: number): string {
 
 /** All-day (or timed) VEVENTs; events with TBD dates are skipped because calendars need a date. */
 export function eventsToICS(events: BookEvent[], authorName: (id: string) => string = () => ''): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dog-Ear//Book Events//EN', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//01-book-app//Book Events//EN', 'CALSCALE:GREGORIAN'];
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   for (const e of events) {
     if (e.dateTBD || !e.start || e.start.length < 10) continue;

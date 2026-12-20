@@ -166,7 +166,7 @@ test('full mission: seed events, add, read, pre-order, events, import, export, o
   await page.getByRole('button', { name: 'Save full backup' }).click();
   const file = await dl;
   const backup = JSON.parse(readFileSync((await file.path())!, 'utf8'));
-  expect(backup.format).toBe('dog-ear-backup');
+  expect(backup.format).toBe('01-book-app-backup');
   expect(backup.data.books.length).toBe(7);
 
   // Library + stats

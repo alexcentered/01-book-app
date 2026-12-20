@@ -7,7 +7,8 @@ import type { Format } from './types';
 // ---------- Filter / sort / group ----------
 
 export type GroupBy = 'event' | 'author' | 'deadline' | 'none';
-export type SortBy = 'deadline' | 'release' | 'price' | 'title' | 'author';
+export type SortBy = 'deadline' | 'release' | 'price' | 'title' | 'author' | 'seller' | 'event' | 'kind';
+export type SortDir = 'asc' | 'desc';
 export type InterestFilter = Interest | 'untriaged';
 
 export interface OfferingFilter {
@@ -60,8 +61,19 @@ export function filterOfferings(items: Offering[], f: OfferingFilter, ctx: Offer
 
 const firstAuthor = (o: Offering, nameOf: (id: string) => string) => (o.authorIds[0] ? nameOf(o.authorIds[0]) : '');
 
-/** Stable sort; items missing the sort key go last. */
-export function sortOfferings(items: Offering[], by: SortBy, nameOf: (id: string) => string): Offering[] {
+const KIND_ORDER: Record<OfferingKind, number> = { book: 0, bundle: 1, merch: 2 };
+
+/**
+ * Sorts like tapping a column header: ascending or descending. Items missing the value go last either way;
+ * ties fall back to title. `eventStart` orders the Event column by date (earliest event first).
+ */
+export function sortOfferings(
+  items: Offering[],
+  by: SortBy,
+  nameOf: (id: string) => string,
+  opts: { dir?: SortDir; eventStart?: (eventId: string) => string | undefined } = {},
+): Offering[] {
+  const sign = opts.dir === 'desc' ? -1 : 1;
   const key = (o: Offering): string | number | undefined => {
     switch (by) {
       case 'deadline': return o.ordersClose;
@@ -69,6 +81,12 @@ export function sortOfferings(items: Offering[], by: SortBy, nameOf: (id: string
       case 'price': return o.price;
       case 'title': return o.title.toLowerCase();
       case 'author': return firstAuthor(o, nameOf).toLowerCase() || undefined;
+      case 'seller': return o.seller?.toLowerCase() || undefined;
+      case 'kind': return KIND_ORDER[o.kind ?? 'book'];
+      case 'event': {
+        const starts = o.eventIds.map((e) => opts.eventStart?.(e) ?? '').filter(Boolean).sort();
+        return starts[0];
+      }
     }
   };
   return [...items].sort((a, b) => {
@@ -76,10 +94,65 @@ export function sortOfferings(items: Offering[], by: SortBy, nameOf: (id: string
     const y = key(b);
     if (x == null || x === '') return y == null || y === '' ? a.title.localeCompare(b.title) : 1;
     if (y == null || y === '') return -1;
-    if (x < y) return -1;
-    if (x > y) return 1;
+    if (x < y) return -sign;
+    if (x > y) return sign;
     return a.title.localeCompare(b.title);
   });
+}
+
+// ---------- Her list: what she's tracking ----------
+
+export interface ListSection {
+  id: 'want' | 'maybe' | 'ordered';
+  label: string;
+  items: Offering[];
+  total: number;
+}
+
+/** Splits what she's tracking: Want and Maybe (not ordered yet) and Ordered. Order within each is kept. */
+export function myList(items: Offering[]): ListSection[] {
+  const sum = (xs: Offering[]) => xs.reduce((s, o) => s + priceOf(o), 0);
+  const want = items.filter((o) => o.interest === 'want' && !isOrdered(o));
+  const maybe = items.filter((o) => o.interest === 'maybe' && !isOrdered(o));
+  const ordered = items.filter(isOrdered);
+  return [
+    { id: 'want', label: 'Want', items: want, total: sum(want) },
+    { id: 'maybe', label: 'Maybe', items: maybe, total: sum(maybe) },
+    { id: 'ordered', label: 'Ordered', items: ordered, total: sum(ordered) },
+  ];
+}
+
+/** The most urgent open deadline among items she wants or might want. */
+export function nextDeadline(items: Offering[], today = new Date()): Offering | undefined {
+  return items
+    .filter((o) => (o.interest === 'want' || o.interest === 'maybe') && !isOrdered(o) && isOpen(o, today) && o.ordersClose)
+    .sort((a, b) => a.ordersClose!.localeCompare(b.ordersClose!) || (a.interest === 'want' ? -1 : 1))[0];
+}
+
+const csvCell = (v: unknown) => {
+  const s = v == null ? '' : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** Her list as a spreadsheet (opens in Numbers / Sheets / Excel). */
+export function listToCSV(sections: ListSection[], nameOf: (id: string) => string, eventName: (id: string) => string): string {
+  const head = ['List', 'Title', 'Author', 'Event', 'Kind', 'Format / edition', 'Signed', 'Price', 'Order by', 'Seller', 'Order link'];
+  const rows = sections.flatMap((sec) =>
+    sec.items.map((o) => [
+      sec.label,
+      o.title,
+      o.authorIds.map(nameOf).filter(Boolean).join(', '),
+      o.eventIds.map(eventName).filter(Boolean).join(', '),
+      o.kind ?? 'book',
+      [o.format, o.edition].filter(Boolean).join(' · '),
+      o.signed ? 'yes' : '',
+      o.price != null ? (o.priceMax ? `${o.price}-${o.priceMax}` : o.price) : '',
+      o.ordersClose ?? '',
+      o.seller ?? '',
+      o.orderUrl ?? '',
+    ]),
+  );
+  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
 
 export interface OfferingGroup {

@@ -356,6 +356,47 @@ test('shipped 2027 order-form catalog: loads, filters, pages, merch orders', asy
   await items.getByRole('button', { name: 'I ordered Leak it tshirt' }).first().click();
   await expect(items.getByRole('button', { name: 'Ordered: Leak it tshirt' })).toBeVisible();
   await expect(page.getByTestId('budget-LBH')).toContainText('$35 ordered');
+
+  // Column-style sorting: tap Price, tap again for high to low; the choice sticks after a reload
+  await page.getByLabel('Search items').fill('');
+  const sort = page.getByRole('group', { name: 'Sort' });
+  await sort.getByRole('button', { name: 'Sort by Price' }).click();
+  await expect(sort.getByRole('button', { name: 'Sort by Price, ascending' })).toBeVisible();
+  await sort.getByRole('button', { name: 'Sort by Price, ascending' }).click();
+  await expect(sort.getByRole('button', { name: 'Sort by Price, descending' })).toBeVisible();
+  await filters.getByRole('button', { name: 'None', exact: true }).click();
+  await expect(items.getByRole('article').first()).toContainText('$999');
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Sort by Price, descending' })).toBeVisible();
+  await expect(items.getByRole('article').first()).toContainText('$999');
+
+  // Track picks: Want / Maybe land on My list with totals and the next deadline
+  await page.getByLabel('Search items').fill('Between A Soul Tie');
+  // Love-In-Books form (Feb 21) for the want, BRBF form (Apr 12) for the maybe
+  await items.getByRole('article', { name: 'Between A Soul Tie' }).filter({ hasText: 'Feb 21' }).getByRole('button', { name: 'Want: Between A Soul Tie' }).click();
+  await page.getByLabel('Search items').fill('Bodyguard My Heart');
+  await items.getByRole('article', { name: 'Bodyguard My Heart' }).filter({ hasText: 'Apr 12' }).getByRole('button', { name: 'Maybe: Bodyguard My Heart' }).click();
+  await page.getByLabel('Search items').fill('');
+  await page.getByRole('tab', { name: /My list 3/ }).click();
+  await expect(page).toHaveURL(/view=mine/);
+  const mine = page.getByRole('region', { name: 'My list' });
+  await expect(mine.getByRole('heading', { name: /^Want/ })).toContainText('1 · $20');
+  await expect(mine.getByRole('heading', { name: /^Maybe/ })).toContainText('1 · $21');
+  await expect(mine.getByRole('heading', { name: /^Ordered/ })).toContainText('1 · $35');
+  await expect(mine.getByLabel('Next deadline')).toContainText('Between A Soul Tie');
+  await page.screenshot({ path: join(SHOTS, 'planner-mylist-light.png'), fullPage: true });
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Share list' }).click();
+  const csv = readFileSync((await (await dl).path())!, 'utf8');
+  expect(csv.split('\r\n')[0]).toBe('List,Title,Author,Event,Kind,Format / edition,Signed,Price,Order by,Seller,Order link');
+  expect(csv).toContain('Want,Between A Soul Tie,A. Blossom,Love-In-Books Hollywood');
+  expect(csv).toContain('Ordered,Leak it tshirt');
+  // Home points straight at her list
+  await page.goto('/');
+  await page.goto('/#/events');
+  await expect(page.getByRole('link', { name: /Pre-order planner/ })).toContainText('3 on your list');
+  await page.goto('/#/events/planner');
+  await page.getByRole('tab', { name: /Browse/ }).click();
   await page.getByLabel('Search items').fill('');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: join(SHOTS, 'planner-catalog-light.png') });

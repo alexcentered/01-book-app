@@ -8,6 +8,9 @@ import {
   deadlineBucket,
   filterOfferings,
   groupOfferings,
+  listToCSV,
+  myList,
+  nextDeadline,
   guessOfferingMapping,
   matchBook,
   matchEvents,
@@ -65,6 +68,34 @@ describe('offerings: filter / sort / group', () => {
     expect(ids(sortOfferings(items, 'deadline', nameOf))).toEqual(['f', 'a', 'd', 'b', 'c', 'e']);
     expect(ids(sortOfferings(items, 'price', nameOf))).toEqual(['e', 'f', 'b', 'a', 'c', 'd']);
     expect(sortOfferings(items, 'author', nameOf).at(-1)!.id).toBe('e');
+  });
+
+  it('sorts like column headers: direction, seller, kind and event date', () => {
+    expect(ids(sortOfferings(items, 'price', nameOf, { dir: 'desc' }))).toEqual(['d', 'c', 'a', 'b', 'f', 'e']);
+    expect(ids(sortOfferings(items, 'deadline', nameOf, { dir: 'desc' })).at(-1)).toBe('e'); // missing deadline still last
+    const kinds = [off({ id: 'm', kind: 'merch' }), off({ id: 'k' }), off({ id: 'u', kind: 'bundle' })];
+    expect(ids(sortOfferings(kinds, 'kind', nameOf))).toEqual(['k', 'u', 'm']);
+    const sellers = [off({ id: 's2', seller: 'Zed Books' }), off({ id: 's1', seller: 'author shop' }), off({ id: 's0' })];
+    expect(ids(sortOfferings(sellers, 'seller', nameOf))).toEqual(['s1', 's2', 's0']);
+    const start = (id: string) => events.find((e) => e.id === id)?.start;
+    expect(ids(sortOfferings(items, 'event', nameOf, { eventStart: start })).slice(-1)).toEqual(['e']); // CAT (Aug) after BRBF (Jun)
+    expect(ids(sortOfferings(items, 'event', nameOf, { eventStart: start, dir: 'desc' }))[0]).toBe('e');
+  });
+
+  it('builds her list: want / maybe / ordered with totals, the next deadline, and a spreadsheet', () => {
+    const list = myList(items);
+    expect(list.map((sec) => [sec.id, ids(sec.items), sec.total])).toEqual([
+      ['want', ['a', 'c'], 55],
+      ['maybe', ['b'], 22.5],
+      ['ordered', ['f'], 20],
+    ]);
+    expect(nextDeadline(items, today)?.id).toBe('a'); // f closes sooner but is already ordered
+    const csv = listToCSV(list, nameOf, (id) => events.find((e) => e.id === id)?.name ?? '');
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toBe('List,Title,Author,Event,Kind,Format / edition,Signed,Price,Order by,Seller,Order link');
+    expect(lines[1]).toBe('Want,Before I Let Go,Kennedy Ryan,Black Romance Book Fest,book,,yes,25,2027-04-25,,');
+    expect(lines[2]).toContain('"Black Romance Book Fest, Cali Author Takeover: Summer Breeze Book Fest"');
+    expect(lines).toHaveLength(5);
   });
 
   it('groups by event (item at two events shows in both), author and deadline', () => {

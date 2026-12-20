@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, Check, ExternalLink, FileUp, PackageCheck, Plus, Search, ShoppingBag, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BellRing, Check, ExternalLink, FileUp, Heart, PackageCheck, Plus, Search, Share, ShoppingBag, Trash2, Undo2 } from 'lucide-react';
 import { db, uid } from '../db/db';
 import { markOrdered, saveOfferingDrafts, setBudgetCap, setInterest, unmarkOrdered } from '../db/offerings';
-import { findOrCreateAuthors } from '../db/repo';
-import { useAuthorsMap } from '../lib/hooks';
+import { authorKey, findOrCreateAuthors } from '../db/repo';
+import { useAuthorsMap, useSetting } from '../lib/hooks';
 import { countdown, daysUntil, prettyDate, todayISO } from '../lib/dates';
 import { defaultSelection, eventTags, sortEvents } from '../lib/lineups';
 import {
@@ -16,6 +16,9 @@ import {
   guessOfferingMapping,
   isOpen,
   isOrdered,
+  listToCSV,
+  myList,
+  nextDeadline,
   parseOfferingRows,
   rowsFromJSON,
   sortOfferings,
@@ -24,6 +27,7 @@ import {
   type OfferingDraft,
   type OfferingMapping,
   type SortBy,
+  type SortDir,
 } from '../lib/offerings';
 import { offeringsToICS, shareOrDownload } from '../lib/ics';
 import { parseCSV } from '../io/adapters';
@@ -47,6 +51,24 @@ const INTERESTS: { id: InterestFilter; label: string }[] = [
   { id: 'skip', label: 'Skip' },
 ];
 type Window = 'any' | '7' | '30';
+type View = 'browse' | 'mine';
+const SORTS: { id: SortBy; label: string; dir: SortDir }[] = [
+  { id: 'deadline', label: 'Deadline', dir: 'asc' },
+  { id: 'price', label: 'Price', dir: 'asc' },
+  { id: 'title', label: 'Title', dir: 'asc' },
+  { id: 'author', label: 'Author', dir: 'asc' },
+  { id: 'seller', label: 'Seller', dir: 'asc' },
+  { id: 'event', label: 'Event', dir: 'asc' },
+  { id: 'release', label: 'Release', dir: 'asc' },
+  { id: 'kind', label: 'Kind', dir: 'asc' },
+];
+interface Prefs {
+  sortBy: SortBy;
+  dir: SortDir;
+  groupBy: GroupBy;
+  kinds: OfferingKind[];
+}
+const DEFAULT_PREFS: Prefs = { sortBy: 'deadline', dir: 'asc', groupBy: 'event', kinds: ['book', 'bundle', 'merch'] };
 
 /** What she can pre-order for her events: triage, budget, deadlines and one-tap "I ordered it". */
 export default function Planner() {
@@ -65,11 +87,16 @@ export default function Planner() {
   const [signedOnly, setSignedOnly] = useState(false);
   const [hideOwned, setHideOwned] = useState(false);
   const [hideOrdered, setHideOrdered] = useState(false);
-  const [kinds, setKinds] = useState<OfferingKind[]>(['book', 'bundle', 'merch']);
+  // Sort, direction, grouping and kinds stick between visits.
+  const [prefs, setPrefs] = useSetting<Prefs>('plannerPrefs', DEFAULT_PREFS);
+  const { sortBy, dir, groupBy, kinds } = { ...DEFAULT_PREFS, ...prefs };
+  const setGroupBy = (g: GroupBy) => setPrefs({ ...DEFAULT_PREFS, ...prefs, groupBy: g });
+  const setKinds = (k: OfferingKind[]) => setPrefs({ ...DEFAULT_PREFS, ...prefs, kinds: k });
+  const pickSort = (id: SortBy) =>
+    setPrefs({ ...DEFAULT_PREFS, ...prefs, sortBy: id, dir: id === sortBy ? (dir === 'asc' ? 'desc' : 'asc') : SORTS.find((x) => x.id === id)!.dir });
   const [limit, setLimit] = useState(PAGE);
   const [q, setQ] = useState('');
-  const [groupBy, setGroupBy] = useState<GroupBy>('event');
-  const [sortBy, setSortBy] = useState<SortBy>('deadline');
+  const view: View = params.get('view') === 'mine' ? 'mine' : 'browse';
   const [editing, setEditing] = useState<Offering | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
   const [ordering, setOrdering] = useState<Offering | null>(null);
@@ -84,6 +111,10 @@ export default function Planner() {
 
   const all = useMemo(() => sortEvents(events ?? []), [events]);
   const tags = useMemo(() => eventTags(all), [all]);
+  const eventStart = useMemo(() => {
+    const m = new Map(all.map((e) => [e.id, e.start]));
+    return (id: string) => m.get(id);
+  }, [all]);
   const nameOf = (id: string) => authors.get(id)?.name ?? '';
   const chosenIds = useMemo(() => all.filter((e) => selected?.includes(e.id)).map((e) => e.id), [all, selected]);
   const owned = useMemo(() => new Set(copies.filter((c) => c.ownership === 'owned' && (c.format === 'paperback' || c.format === 'hardcover')).map((c) => c.bookId)), [copies]);
@@ -97,10 +128,20 @@ export default function Planner() {
       { interest, openOnly, closesWithinDays: win === 'any' ? undefined : Number(win), signedOnly, hideOwned, hideOrdered, query: q, kinds },
       { nameOf, ownedBookIds: owned },
     );
-    return sortOfferings(f, sortBy, nameOf);
-  }, [atChosen, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, kinds, sortBy, authors, owned]); // eslint-disable-line react-hooks/exhaustive-deps
+    return sortOfferings(f, sortBy, nameOf, { dir, eventStart });
+  }, [atChosen, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, kinds, sortBy, dir, authors, owned, eventStart]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back to the first page when she changes what's shown (not on every data refresh).
-  useEffect(() => setLimit(PAGE), [selected, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, kinds, sortBy, groupBy]);
+  useEffect(() => setLimit(PAGE), [selected, interest, openOnly, win, signedOnly, hideOwned, hideOrdered, q, kinds, sortBy, dir, groupBy]);
+  // Her list: everything she marked Want / Maybe or ordered at these events, in the chosen sort.
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const mine = atChosen.filter(
+      (o) => (o.interest === 'want' || o.interest === 'maybe' || isOrdered(o)) && (!needle || [o.title, o.seller, ...o.authorIds.map(nameOf)].join(' ').toLowerCase().includes(needle)),
+    );
+    return myList(sortOfferings(mine, sortBy, nameOf, { dir, eventStart }));
+  }, [atChosen, q, sortBy, dir, authors, eventStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listCount = list.reduce((n, sec) => n + sec.items.length, 0);
+  const next = useMemo(() => nextDeadline(atChosen), [atChosen]);
   const groups = useMemo(
     () => groupOfferings(shown, groupBy, { nameOf, events: all, eventOrder: chosenIds }),
     [shown, groupBy, all, chosenIds, authors], // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,10 +154,36 @@ export default function Planner() {
 
   if (!events || !selected) return null;
 
+  const setParam = (k: string, v?: string) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set(k, v);
+    else next.delete(k);
+    setParams(next, { replace: true });
+  };
   const setSel = (ids: string[]) => {
     setSelected(ids);
-    setParams({ e: ids.join(',') }, { replace: true });
+    setParam('e', ids.join(','));
   };
+  const setView = (v: View) => setParam('view', v === 'mine' ? 'mine' : undefined);
+  const shareList = async () => {
+    if (!listCount) return alert('Tap Want or Maybe on anything in Browse to start your list.');
+    const csv = listToCSV(list, nameOf, (id) => all.find((e) => e.id === id)?.name ?? '');
+    await shareOrDownload('my-preorder-list.csv', csv, 'text/csv');
+  };
+  const sortRow = <SortRow value={sortBy} dir={dir} onPick={pickSort} />;
+  const row = (o: Offering, key: string, hideAuthor = false) => (
+    <OfferingRow
+      key={key}
+      o={o}
+      book={o.bookId ? bookById.get(o.bookId) : undefined}
+      nameOf={nameOf}
+      tags={tags}
+      owned={!!o.bookId && owned.has(o.bookId)}
+      onEdit={() => setEditing(o)}
+      onOrdered={() => ordered(o)}
+      hideAuthor={hideAuthor}
+    />
+  );
   const toggleEvent = (id: string) => setSel(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   const toggleInterest = (id: InterestFilter) => setInterestFilter(interest.includes(id) ? interest.filter((x) => x !== id) : [...interest, id]);
 
@@ -145,6 +212,22 @@ export default function Planner() {
         }
       />
 
+      <div className="px-4 pb-3" role="tablist" aria-label="Planner view">
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-sunk p-1">
+          {(['browse', 'mine'] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-sm font-semibold transition ${view === v ? 'bg-card text-ink shadow-sm' : 'text-muted'}`}
+            >
+              {v === 'browse' ? <><Search size={14} /> Browse</> : <><Heart size={14} fill={view === v ? 'currentColor' : 'none'} className={view === v ? 'text-accent' : ''} /> My list {listCount}</>}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Events */}
       <section className="px-4" aria-label="Events to plan for">
         <div className="mb-1.5 flex items-center justify-between">
@@ -169,13 +252,31 @@ export default function Planner() {
           })}
         </div>
         <div className="mt-3 flex gap-2">
-          <button className="btn-ghost flex-1 px-3" onClick={() => setImporting(true)}><FileUp size={16} /> Import file</button>
+          {view === 'browse' ? (
+            <button className="btn-ghost flex-1 px-3" onClick={() => setImporting(true)}><FileUp size={16} /> Import file</button>
+          ) : (
+            <button className="btn-ghost flex-1 px-3" onClick={shareList}><Share size={16} /> Share list</button>
+          )}
           <button className="btn-ghost flex-1 px-3" onClick={reminders}><BellRing size={16} /> Deadline reminders</button>
         </div>
       </section>
 
       {money$.lines.some(active) && <BudgetCard lines={money$.lines.filter(active)} total={money$.total} tags={tags} events={all} />}
 
+      {view === 'mine' ? (
+        <MyListView
+          list={list}
+          next={next}
+          search={q}
+          onSearch={setQ}
+          sortRow={sortRow}
+          row={row}
+          onBrowse={() => setView('browse')}
+          eventName={(id) => all.find((e) => e.id === id)?.name ?? ''}
+          nameOf={nameOf}
+        />
+      ) : (
+      <>
       {/* Filters */}
       <section className="mt-4 space-y-2 px-4" aria-label="Filters">
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
@@ -228,16 +329,7 @@ export default function Planner() {
             onChange={setGroupBy}
           />
         </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor="planner-sort" className="label mb-0 shrink-0">Sort</label>
-          <select id="planner-sort" className="input py-1.5 text-sm" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>
-            <option value="deadline">Order deadline</option>
-            <option value="release">Release date</option>
-            <option value="price">Price</option>
-            <option value="title">Title</option>
-            <option value="author">Author</option>
-          </select>
-        </div>
+        {sortRow}
       </section>
 
       {/* Items */}
@@ -259,19 +351,7 @@ export default function Planner() {
                   <span className="text-sm font-normal text-muted">{g.total}</span>
                 </h2>
               )}
-              {g.items.map((o) => (
-                <OfferingRow
-                  key={`${g.key}-${o.id}`}
-                  o={o}
-                  book={o.bookId ? bookById.get(o.bookId) : undefined}
-                  nameOf={nameOf}
-                  tags={tags}
-                  owned={!!o.bookId && owned.has(o.bookId)}
-                  onEdit={() => setEditing(o)}
-                  onOrdered={() => ordered(o)}
-                  hideAuthor={groupBy === 'author'}
-                />
-              ))}
+              {g.items.map((o) => row(o, `${g.key}-${o.id}`, groupBy === 'author'))}
             </div>
           ))
         )}
@@ -281,6 +361,8 @@ export default function Planner() {
           </button>
         )}
       </section>
+      </>
+      )}
 
       <OfferingSheet open={!!editing} offering={editing === 'new' ? undefined : editing ?? undefined} defaultEventIds={chosenIds} events={all} onClose={() => setEditing(null)} />
       <ImportOfferingsSheet open={importing} events={all} defaultEventIds={chosenIds.length === 1 ? chosenIds : []} onClose={() => setImporting(false)} />
@@ -411,7 +493,7 @@ export function OfferingRow({
             {o.price != null && <span className="shrink-0 font-semibold">{priceText(o)}</span>}
           </div>
           <div className="truncate text-xs text-muted">
-            {[!hideAuthor && by, o.kind === 'bundle' ? 'Bundle' : o.kind === 'merch' ? 'Merch' : FORMATS.find((f) => f.id === o.format)?.label, o.edition, o.signed && !/\bsigned\b/i.test(o.edition ?? '') && 'Signed', o.personalized && !/personali[sz]ed/i.test(o.edition ?? '') && 'Personalized', o.seller].filter(Boolean).join(' · ')}
+            {[!hideAuthor && by, o.kind === 'bundle' ? 'Bundle' : o.kind === 'merch' ? 'Merch' : FORMATS.find((f) => f.id === o.format)?.label, o.edition, o.signed && !/\bsigned\b/i.test(o.edition ?? '') && 'Signed', o.personalized && !/personali[sz]ed/i.test(o.edition ?? '') && 'Personalized', o.seller && !o.authorIds.some((id) => authorKey(nameOf(id)) === authorKey(o.seller!)) && o.seller].filter(Boolean).join(' · ')}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
             {o.eventIds.map((id) => (
@@ -761,5 +843,109 @@ function CatalogSummary({ name, drafts, events }: { name: string; drafts: Offeri
       {unmatched.length > 0 && <p className="mt-2 text-ember">Not in your events (skipped): {unmatched.join(', ')}. Add the event first to include them.</p>}
       <p className="mt-2 text-xs text-muted">Items you already marked Want, Maybe or Skip, or ordered, keep those marks.</p>
     </div>
+  );
+}
+
+/** Column-header style sorting: tap a column to sort by it, tap it again to flip the direction. */
+function SortRow({ value, dir, onPick }: { value: SortBy; dir: SortDir; onPick: (id: SortBy) => void }) {
+  return (
+    <div className="flex items-center gap-2" role="group" aria-label="Sort">
+      <span className="label mb-0 shrink-0">Sort</span>
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+        {SORTS.map((x) => {
+          const on = x.id === value;
+          const Arrow = dir === 'asc' ? ArrowUp : ArrowDown;
+          return (
+            <button
+              key={x.id}
+              className={on ? 'chip-on' : 'chip'}
+              aria-pressed={on}
+              aria-label={on ? `Sort by ${x.label}, ${dir === 'asc' ? 'ascending' : 'descending'}` : `Sort by ${x.label}`}
+              onClick={() => onPick(x.id)}
+            >
+              {x.label}
+              {on && <Arrow size={12} aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Her list: what she wants, might want and has ordered, with totals and the next deadline. */
+function MyListView({
+  list,
+  next,
+  search,
+  onSearch,
+  sortRow,
+  row,
+  onBrowse,
+  eventName,
+  nameOf,
+}: {
+  list: ReturnType<typeof myList>;
+  next?: Offering;
+  search: string;
+  onSearch: (q: string) => void;
+  sortRow: React.ReactNode;
+  row: (o: Offering, key: string) => React.ReactNode;
+  onBrowse: () => void;
+  eventName: (id: string) => string;
+  nameOf: (id: string) => string;
+}) {
+  const count = list.reduce((n, s) => n + s.items.length, 0);
+  const days = daysUntil(next?.ordersClose);
+  const urgent = days != null && days <= 7;
+  return (
+    <section className="mt-4 px-4 pb-6" aria-label="My list">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {list.map((sec) => (
+          <a key={sec.id} href={`#list-${sec.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`list-${sec.id}`)?.scrollIntoView({ behavior: 'smooth' }); }} className="rounded-xl bg-card p-2 shadow-sm">
+            <div className="font-serif text-2xl font-semibold">{sec.items.length}</div>
+            <div className="text-[11px] font-semibold text-muted">{sec.label}</div>
+            <div className="text-xs font-semibold">{money(sec.total)}</div>
+          </a>
+        ))}
+      </div>
+
+      {next && (
+        <div className={`mt-3 rounded-2xl p-3 ${urgent ? 'bg-ember/10' : 'bg-accent/10'}`} aria-label="Next deadline">
+          <p className={`text-xs font-bold uppercase tracking-wide ${urgent ? 'text-ember' : 'text-accent'}`}>Next deadline · {countdown(next.ordersClose)}</p>
+          <p className="mt-0.5 font-semibold">{next.title}</p>
+          <p className="text-xs text-muted">
+            {[next.authorIds.map(nameOf).filter(Boolean).join(', '), next.eventIds.map(eventName).join(', '), `order by ${prettyDate(next.ordersClose)}`].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      )}
+
+      <div className="mt-3 space-y-2">
+        <div className="relative">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input className="input pl-9" placeholder="Search your list" value={search} onChange={(e) => onSearch(e.target.value)} aria-label="Search items" />
+        </div>
+        {sortRow}
+      </div>
+
+      {count === 0 ? (
+        <Empty icon={<Heart size={32} />} title="Your list is empty">
+          Tap <b>Want</b> or <b>Maybe</b> on anything in Browse and it lands here, with totals, deadlines and reminders.
+          <button className="btn-primary mx-auto mt-3" onClick={onBrowse}><Search size={16} /> Browse what's available</button>
+        </Empty>
+      ) : (
+        list.map((sec) =>
+          sec.items.length ? (
+            <div key={sec.id} id={`list-${sec.id}`} className="mt-4 scroll-mt-20">
+              <h2 className="section-title mb-1 flex items-baseline gap-2">
+                <span className="flex-1">{sec.label}</span>
+                <span className="text-sm font-normal text-muted">{sec.items.length} · {money(sec.total)}</span>
+              </h2>
+              {sec.items.map((o) => row(o, `${sec.id}-${o.id}`))}
+            </div>
+          ) : null,
+        )
+      )}
+    </section>
   );
 }

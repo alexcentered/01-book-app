@@ -120,10 +120,10 @@ export default function Home() {
       )}
 
       {closingSoon.length > 0 && (
-        <Section title="Order deadlines" action={<Link className="text-sm font-semibold text-accent" to="/events/planner">Planner</Link>}>
+        <Section title="Order deadlines" action={<Link className="text-sm font-semibold text-accent" to="/events/planner?view=mine">My list</Link>}>
           <HScroll>
             {closingSoon.map((o) => (
-              <Link key={o.id} to="/events/planner" className="card w-44 shrink-0 p-3">
+              <Link key={o.id} to="/events/planner?view=mine" className="card w-44 shrink-0 p-3">
                 <ShoppingBag size={16} className="text-ember" />
                 <div className="mt-1 line-clamp-2 text-sm font-semibold">{o.title}</div>
                 <div className="truncate text-xs text-muted">{o.authorIds.map((a) => authors.get(a)?.name).filter(Boolean).join(', ')}</div>

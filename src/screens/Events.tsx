@@ -54,6 +54,7 @@ export default function Events() {
   const preorders = useLiveQuery(() => db.preorders.toArray(), []) ?? [];
   const offerings = useLiveQuery(() => db.offerings.toArray(), []) ?? [];
   const planner = plannerSummary(offerings);
+  const onList = offerings.filter((o) => o.interest === 'want' || o.interest === 'maybe' || o.preorderId || o.orderedAt).length;
   const [tab, setTab] = useState<Tab>('upcoming');
   const [month, setMonth] = useState(new Date());
   const [linkOpen, setLinkOpen] = useState(false);
@@ -129,6 +130,7 @@ export default function Events() {
             {offerings.length ? (
               <>
                 {planner.open} available
+                {onList > 0 && <> · {onList} on your list</>}
                 {planner.closingSoon > 0 && <span className="font-semibold text-ember"> · {planner.closingSoon} closing this week</span>}
               </>
             ) : (

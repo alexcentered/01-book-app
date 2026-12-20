@@ -5,6 +5,7 @@ import Home from './screens/Home';
 import Library from './screens/Library';
 import { useTheme } from './lib/hooks';
 
+const Activate = lazy(() => import('./screens/Activate'));
 const Add = lazy(() => import('./screens/Add'));
 const BookDetail = lazy(() => import('./screens/BookDetail'));
 const Authors = lazy(() => import('./screens/Authors'));
@@ -25,6 +26,7 @@ export default function App() {
   return (
     <HashRouter>
       <Routes>
+        <Route path="activate/:invite/:key" element={<Activate />} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="library" element={<Library />} />

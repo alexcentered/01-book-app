@@ -2,10 +2,11 @@ import cover9780062941282 from '../assets/covers/9780062941282.jpg';
 import cover9780062872845 from '../assets/covers/9780062872845.jpg';
 import cover9780062872869 from '../assets/covers/9780062872869.jpg';
 import cover9781538715680 from '../assets/covers/9781538715680.jpg';
-import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Flame, Star, X, Plus } from 'lucide-react';
 import type { Book, Mode } from '../lib/types';
+import { findMissingCover } from '../lib/autoCover';
 import { MODE_COLOR } from '../lib/labels';
 
 export function PageHeader({ title, back, right, sub }: { title: ReactNode; back?: boolean; right?: ReactNode; sub?: ReactNode }) {
@@ -49,14 +50,27 @@ const localCovers: Record<string, string> = {
 
 const SIZES = { xs: 'w-10', sm: 'w-14', md: 'w-24', lg: 'w-36', xl: 'w-44' } as const;
 
-export function Cover({ book, size = 'md', className = '' }: { book: Pick<Book, 'title' | 'coverUrl' | 'customCover'> & { author?: string }; size?: keyof typeof SIZES; className?: string }) {
+export function Cover({ book, size = 'md', className = '' }: { book: Pick<Book, 'title' | 'coverUrl' | 'customCover'> & { author?: string; id?: string }; size?: keyof typeof SIZES; className?: string }) {
+  const host = useRef<HTMLDivElement>(null);
   const blobUrl = useObjectUrl(book.customCover);
   const [failed, setFailed] = useState(false);
   const coverUrl = book.coverUrl && (localCovers[book.coverUrl] ?? book.coverUrl);
   const src = blobUrl ?? (failed ? undefined : coverUrl);
   useEffect(() => setFailed(false), [book.coverUrl]);
+  useEffect(() => {
+    const id = book.id;
+    if (!host.current || !id || book.customCover || (coverUrl && !failed)) return;
+    const element = host.current;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) findMissingCover(id);
+    });
+    const retry = () => { observer.unobserve(element); observer.observe(element); };
+    observer.observe(element);
+    window.addEventListener('online',retry);
+    return () => { observer.disconnect(); window.removeEventListener('online',retry); };
+  }, [book.id, book.customCover, coverUrl, failed]);
   return (
-    <div className={`${SIZES[size]} relative aspect-[2/3] shrink-0 overflow-hidden rounded-md shadow-book ${className}`}>
+    <div ref={host} className={`${SIZES[size]} relative aspect-[2/3] shrink-0 overflow-hidden rounded-md shadow-book ${className}`}>
       {src ? (
         <img src={src} alt={book.title} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
       ) : (

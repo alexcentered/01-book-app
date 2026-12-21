@@ -193,3 +193,52 @@ describe('exports', () => {
     expect([...new Uint8Array(await back.arrayBuffer())]).toEqual([1, 2, 3, 250]);
   });
 });
+
+describe('Goodreads pre-order shelves', () => {
+  beforeEach(reset);
+  const H = 'Book Id,Title,Author,Author l-f,Additional Authors,ISBN,ISBN13,My Rating,Average Rating,Publisher,Binding,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes,Read Count,Owned Copies';
+  const row = (id: string, title: string, shelves: string, exclusive: string) => `${id},${title},A. Writer,"Writer, A.",,,,0,4.1,,Paperback,300,2027,2027,,2026/12/01,"${shelves}",,${exclusive},,,,0,0`;
+  const csv = [
+    H,
+    row('1', 'Ordered One', 'pre-ordered', 'to-read'),
+    row('2', 'Wish One', 'want-to-preorder', 'to-read'),
+    row('3', 'Shelf Is Exclusive', '', 'preorders'),
+    row('4', 'Both Shelves', 'to-preorder, preorders-2027', 'to-read'),
+    row('5', 'Plain', 'romance', 'to-read'),
+  ].join('\n');
+
+  it('reads which books are pre-ordered or wanted', async () => {
+    const { preorderShelf } = await import('./types');
+    expect(['pre-order', 'Preorders', 'pre ordered 2027', 'preordered'].map(preorderShelf)).toEqual(['ordered', 'ordered', 'ordered', 'ordered']);
+    expect(['to-preorder', 'want to pre-order', 'preorder-wishlist', 'maybe-preorder'].map(preorderShelf)).toEqual(['planned', 'planned', 'planned', 'planned']);
+    expect(['to-read', 'order-of-the-phoenix', ''].map(preorderShelf)).toEqual([undefined, undefined, undefined]);
+    const recs = fromGoodreads(parseCSV(csv).rows);
+    expect(recs.map((r) => r.preorder)).toEqual(['ordered', 'planned', 'ordered', 'ordered', undefined]);
+    expect(recs[2].shelf).toBe('tbr');
+  });
+
+  it('import creates tracked pre-orders once; undo removes them', async () => {
+    const undo = await commitImport(await planImport(fromGoodreads(parseCSV(csv).rows)));
+    const pres = await db.preorders.toArray();
+    expect(pres).toHaveLength(4);
+    expect(pres.filter((p) => p.status === 'ordered')).toHaveLength(3);
+    expect(pres.every((p) => p.retailer === 'From Goodreads' && p.releaseDate === undefined)).toBe(true);
+    await commitImport(await planImport(fromGoodreads(parseCSV(csv).rows)));
+    expect(await db.preorders.count()).toBe(4); // re-import adds none
+    await undoImport({ ...undo, created: { ...undo.created } });
+    expect(await db.preorders.count()).toBe(0);
+  });
+
+  it('catch-up for a library saved before the mapping: once, from shelf tags', async () => {
+    const { backfillPreorderShelves } = await import('../db/preorderShelves');
+    const recs = fromGoodreads(parseCSV(csv).rows).map((r) => ({ ...r, preorder: undefined })); // as the old import saved them
+    await commitImport(await planImport(recs));
+    expect(await db.preorders.count()).toBe(0);
+    expect(await backfillPreorderShelves()).toBe(4);
+    const books = await db.books.toArray();
+    const status = Object.fromEntries(await Promise.all((await db.preorders.toArray()).map(async (p) => [books.find((b) => b.id === p.bookId)!.title, p.status])));
+    expect(status).toEqual({ 'Ordered One': 'ordered', 'Wish One': 'planned', 'Shelf Is Exclusive': 'ordered', 'Both Shelves': 'ordered' });
+    await db.preorders.clear();
+    expect(await backfillPreorderShelves()).toBe(0); // only once: what she deletes stays deleted
+  });
+});

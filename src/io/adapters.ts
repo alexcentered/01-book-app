@@ -2,7 +2,7 @@ import Papa from 'papaparse';
 import { parseIsbn } from '../lib/isbn';
 import { toISODate } from '../lib/dates';
 import type { Format, Source } from '../lib/types';
-import { emptyRecord, normalizeShelf, splitList, splitSeries, toNum, type ImportRecord, type ImportSource } from './types';
+import { emptyRecord, normalizeShelf, splitList, splitSeries, toNum, type ImportRecord, type ImportSource, preorderShelf } from './types';
 
 export type Row = Record<string, string>;
 
@@ -63,6 +63,12 @@ export function fromGoodreads(rows: Row[]): ImportRecord[] {
         else rec.tags.push(s.toLowerCase());
       }
       if (!normalizeShelf(exclusive) && exclusive) rec.tags.push(exclusive.toLowerCase());
+      // Her pre-order shelves become tracked pre-orders; "ordered" wins over "want to".
+      const pre = [exclusive, ...shelves].map(preorderShelf).filter(Boolean);
+      if (pre.length) {
+        rec.preorder = pre.includes('ordered') ? 'ordered' : 'planned';
+        if (rec.shelf === 'none') rec.shelf = 'tbr';
+      }
       rec.review = r['My Review'] ? r['My Review'].replace(/<br\s*\/?>/gi, '\n').trim() : undefined;
       rec.privateNotes = r['Private Notes'] || undefined;
       rec.readCount = toNum(r['Read Count']);

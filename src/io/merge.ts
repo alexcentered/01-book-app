@@ -1,6 +1,6 @@
 import { db, uid } from '../db/db';
 import { authorKey, blankBook, findOrCreateAuthors, setSetting } from '../db/repo';
-import type { Book, Copy, ReadOutcome, ReadThrough } from '../lib/types';
+import type { Book, Copy, Preorder, ReadOutcome, ReadThrough } from '../lib/types';
 import type { ImportRecord } from './types';
 import { isoToDate } from '../lib/dates';
 
@@ -15,7 +15,7 @@ export interface PlanItem {
 export interface UndoInfo {
   at: number;
   label: string;
-  created: { books: string[]; authors: string[]; copies: string[]; readThroughs: string[]; notes: string[] };
+  created: { books: string[]; authors: string[]; copies: string[]; readThroughs: string[]; notes: string[]; preorders?: string[] };
   bookPreimages: Book[];
   rtPreimages: ReadThrough[];
 }
@@ -148,13 +148,13 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
   const undo: UndoInfo = {
     at: Date.now(),
     label: opts.label ?? 'Import',
-    created: { books: [], authors: [], copies: [], readThroughs: [], notes: [] },
+    created: { books: [], authors: [], copies: [], readThroughs: [], notes: [], preorders: [] },
     bookPreimages: [],
     rtPreimages: [],
   };
   const authorIdsBefore = new Set((await db.authors.toArray()).map((a) => a.id));
 
-  await db.transaction('rw', [db.books, db.authors, db.copies, db.readThroughs, db.notes], async () => {
+  await db.transaction('rw', [db.books, db.authors, db.copies, db.readThroughs, db.notes, db.preorders], async () => {
     for (const item of plan) {
       if (item.action === 'same') continue;
       const r = item.record;
@@ -207,6 +207,22 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
         book = { ...existing, ...patch };
       }
 
+      // A pre-order shelf: track it, once per book (re-imports never add a second one).
+      if (r.preorder && !(await db.preorders.where('bookId').equals(book.id).count())) {
+        const p: Preorder = {
+          id: uid(),
+          bookId: book.id,
+          retailer: 'From Goodreads',
+          releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(r.pubDate ?? '') ? r.pubDate : undefined,
+          currency: 'USD',
+          status: r.preorder,
+          notes: r.preorder === 'ordered' ? 'On your Goodreads pre-order shelf. Add where you ordered it and the pickup event.' : 'On your Goodreads want-to-pre-order shelf.',
+          createdAt: Date.now(),
+        };
+        await db.preorders.add(p);
+        undo.created.preorders!.push(p.id);
+      }
+
       // Read-throughs
       const rts = await db.readThroughs.where('bookId').equals(book.id).toArray();
       const missing = diffReads(rts, impliedReads(r));
@@ -256,7 +272,8 @@ export async function commitImport(plan: PlanItem[], opts: CommitOptions = {}): 
 }
 
 export async function undoImport(undo: UndoInfo) {
-  await db.transaction('rw', [db.books, db.authors, db.copies, db.readThroughs, db.notes, db.sessions], async () => {
+  await db.transaction('rw', [db.books, db.authors, db.copies, db.readThroughs, db.notes, db.sessions, db.preorders], async () => {
+    await db.preorders.bulkDelete(undo.created.preorders ?? []);
     await db.copies.bulkDelete(undo.created.copies);
     await db.readThroughs.bulkDelete(undo.created.readThroughs);
     await db.notes.bulkDelete(undo.created.notes);

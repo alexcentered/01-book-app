@@ -65,7 +65,7 @@ async function saveLibrary(invite: string, keyText: string) {
   if (!records.length || records.length !== jackets.size || records.some(r => !jackets.has(r.externalIds.goodreads))) {
     throw new Error('The library package is incomplete.');
   }
-  await db.transaction('rw',[db.books,db.authors,db.copies,db.readThroughs,db.notes,db.settings],async () => {
+  await db.transaction('rw',[db.books,db.authors,db.copies,db.readThroughs,db.notes,db.preorders,db.settings],async () => {
     if (await db.settings.get(marker)) return;
     const plan = await planImport(records);
     await commitImport(plan,{label:'Private library setup'});

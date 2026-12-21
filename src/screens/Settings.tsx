@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Monitor, Moon, Share, SquarePlus, Sun, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Link2, Monitor, Moon, Share, SquarePlus, Sun, Trash2 } from 'lucide-react';
+import { parseSetupLink } from './Activate';
 import { db, TABLES } from '../db/db';
 import { useSetting, useTheme, type ThemePref } from '../lib/hooks';
 import { Field, PageHeader, Segmented } from '../components/ui';
@@ -9,6 +11,9 @@ export default function Settings() {
   const [name, setName] = useSetting('readerName', '');
   const [draft, setDraft] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
+  const navigate = useNavigate();
+  const [setupText, setSetupText] = useState('');
+  const setup = parseSetupLink(setupText);
   const standalone = typeof window !== 'undefined' && (matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone);
 
   return (
@@ -32,6 +37,18 @@ export default function Settings() {
           <p className="mt-2 flex items-center gap-3 text-xs text-muted">
             <Monitor size={14} /> Auto follows your iPhone's light/dark setting <Sun size={14} /> <Moon size={14} />
           </p>
+        </section>
+
+        <section className="card p-4">
+          <h2 className="section-title mb-1">Library setup link</h2>
+          <p className="mb-2 text-xs text-muted">Paste the link from your message to bring your books and covers into this app. It's safe to use again: nothing is duplicated.</p>
+          <div className="flex gap-2">
+            <input className="input flex-1" value={setupText} onChange={(e) => setSetupText(e.target.value)} placeholder="Paste the link here" aria-label="Library setup link" autoComplete="off" />
+            <button className="btn-primary shrink-0 px-3" disabled={!setup} onClick={() => setup && navigate(`/activate/${setup.invite}/${setup.key}`)}>
+              <Link2 size={16} /> Open
+            </button>
+          </div>
+          {setupText && !setup && <p role="alert" className="mt-2 text-xs text-ember">That isn't the whole link. Copy all of it from the message.</p>}
         </section>
 
         {!standalone && (
